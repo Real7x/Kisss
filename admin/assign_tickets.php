@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../config/db.php';
-requireRole('manager');
+requireRole('admin');
 
 // ดึงรายชื่อช่าง
 $techs = $pdo->query("SELECT id, fullname FROM users WHERE role = 'technician' AND status = 'active'")->fetchAll(PDO::FETCH_ASSOC);
@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assign'])) {
     $ticket_id = (int) $_POST['ticket_id'];
     $tech_id   = (int) $_POST['tech_id'];
 
-    // เช็คว่า tech_id 
+    // เช็คว่า tech_id ที่ส่งมาอยู่ในรายชื่อช่างจริง
     if (!in_array($tech_id, $tech_ids)) {
         $error = 'ช่างที่เลือกไม่ถูกต้อง กรุณาเลือกใหม่';
     } else {
@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assign'])) {
                 ->execute([$tech_id, $ticket_id]);
 
             $pdo->prepare("INSERT INTO ticket_updates (ticket_id, updated_by, old_status, new_status, note) VALUES (?, ?, ?, 'in_progress', ?)")
-                ->execute([$ticket_id, $_SESSION['user_id'], $old, 'มอบหมายงานโดย Manager']);
+                ->execute([$ticket_id, $_SESSION['user_id'], $old, 'มอบหมายงานโดยผู้ดูแลระบบ']);
 
             // ดึงข้อมูล ticket เพื่อส่งแจ้งเตือน
             $t_stmt = $pdo->prepare("SELECT ticket_no, user_id, title FROM tickets WHERE id = ?");
@@ -41,8 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assign'])) {
             if ($t_info) {
                 // แจ้งเตือนช่าง
                 addNotification($pdo, $tech_id, "คุณได้รับการมอบหมายงานใหม่ ({$t_info['ticket_no']})", "หัวข้อ: {$t_info['title']}", BASE_URL . "/technician/update_ticket.php?id={$ticket_id}", $ticket_id);
-                // แจ้งเตือนพนักงานผู้แจ้ง
-                addNotification($pdo, $t_info['user_id'], "อัปเดต Ticket ({$t_info['ticket_no']})", "ผู้จัดการได้มอบหมายช่างผู้รับผิดชอบดูแลงานซ่อมของคุณแล้ว", BASE_URL . "/employee/view_ticket.php?id={$ticket_id}", $ticket_id);
+                // แจ้งเตือนครูผู้แจ้ง
+                addNotification($pdo, $t_info['user_id'], "อัปเดต Ticket ({$t_info['ticket_no']})", "ผู้ดูแลระบบได้มอบหมายช่างผู้รับผิดชอบดูแลงานซ่อมของคุณแล้ว", BASE_URL . "/teacher/view_ticket.php?id={$ticket_id}", $ticket_id);
             }
 
             $success = 'มอบหมายงานเรียบร้อยแล้ว';
@@ -68,9 +68,10 @@ if ($search) {
 }
 
 $sql = "
-    SELECT t.*, u.fullname as reporter, u.department, u2.fullname as technician
+   SELECT t.*, u.fullname AS reporter, d.name AS department, u2.fullname AS technician
     FROM tickets t
     JOIN users u ON t.user_id = u.id
+    LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN users u2 ON t.assigned_to = u2.id
     WHERE " . implode(' AND ', $where) . "
     ORDER BY FIELD(t.priority,'urgent','high','medium','low'), t.created_at DESC
@@ -80,7 +81,7 @@ $stmt->execute($params);
 $tickets = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $priority_class = ['low'=>'secondary','medium'=>'info','high'=>'warning','urgent'=>'danger'];
-$priority_text  = ['low'=>'ต่ำ','medium'=>'ปานกลาง','high'=>'สูง','urgent'=>'เร่งด่วน'];
+$priority_text  = ['low'=>'ไม่เร่ง','medium'=>'ปานกลาง','high'=>'ด่วน','urgent'=>'ด่วนมาก'];
 $status_class   = ['open'=>'danger','in_progress'=>'warning','resolved'=>'success','closed'=>'secondary'];
 $status_text    = ['open'=>'รอดำเนินการ','in_progress'=>'กำลังแก้ไข','resolved'=>'แก้ไขแล้ว','closed'=>'ปิดแล้ว'];
 $cat_text       = ['hardware'=>'Hardware','software'=>'Software','network'=>'Network','other'=>'อื่นๆ'];
@@ -125,7 +126,7 @@ $cat_text       = ['hardware'=>'Hardware','software'=>'Software','network'=>'Net
 <?php if (empty($techs)): ?>
     <div class="alert alert-warning">
         <i class="bi bi-exclamation-triangle me-1"></i>
-        ขณะนี้ไม่มีช่าง IT ที่พร้อมรับงาน (status = active) กรุณาตรวจสอบในหน้าจัดการผู้ใช้งาน
+        ขณะนี้ไม่มีช่างที่พร้อมรับงาน (status = active) กรุณาตรวจสอบในหน้าจัดการผู้ใช้งาน
     </div>
 <?php endif; ?>
 
@@ -149,11 +150,11 @@ $cat_text       = ['hardware'=>'Hardware','software'=>'Software','network'=>'Net
             </div>
             <div class="col-md-2">
                 <select name="priority" class="form-select form-select-sm">
-                    <option value="">ทุกความเร่งด่วน</option>
-                    <option value="urgent" <?= $filter_priority==='urgent' ? 'selected':'' ?>>เร่งด่วน</option>
-                    <option value="high"   <?= $filter_priority==='high'   ? 'selected':'' ?>>สูง</option>
-                    <option value="medium" <?= $filter_priority==='medium' ? 'selected':'' ?>>ปานกลาง</option>
-                    <option value="low"    <?= $filter_priority==='low'    ? 'selected':'' ?>>ต่ำ</option>
+                    <option value="">ทุกระดับความเร่งด่วน</option>
+                    <option value="urgent" <?= $filter_priority==='urgent' ? 'selected':'' ?>>🔴 ด่วนมาก</option>
+                    <option value="high"   <?= $filter_priority==='high'   ? 'selected':'' ?>>🟠 ด่วน</option>
+                    <option value="medium" <?= $filter_priority==='medium' ? 'selected':'' ?>>🟡 ปานกลาง</option>
+                    <option value="low"    <?= $filter_priority==='low'    ? 'selected':'' ?>>🟢 ไม่เร่ง</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -167,7 +168,7 @@ $cat_text       = ['hardware'=>'Hardware','software'=>'Software','network'=>'Net
             </div>
             <div class="col-md-3 d-flex gap-2">
                 <button type="submit" class="btn btn-primary btn-sm">กรอง</button>
-                <a href="<?= BASE_URL ?>/manager/assign_tickets.php" class="btn btn-outline-secondary btn-sm">ล้าง</a>
+                <a href="<?= BASE_URL ?>/admin/assign_tickets.php" class="btn btn-outline-secondary btn-sm">เริ่มใหม่</a>
             </div>
         </form>
     </div>

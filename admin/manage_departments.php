@@ -90,7 +90,7 @@ tr:hover td { background: #f9fafb; }
 .alert-err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 10px 16px; font-size: 13px; margin-bottom: 1rem; display: flex; align-items: center; gap: 8px; }
 </style>
 
-<p class="page-title">จัดการข้อมูลแผนก</p>
+<p class="page-title">กลุ่มสาระ</p>
 
 <?php if ($success): ?>
 <div class="alert-ok"><i class="bi bi-check-circle"></i><?= htmlspecialchars($success) ?></div>

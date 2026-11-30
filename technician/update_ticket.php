@@ -10,13 +10,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'accep
     $accept_id = (int) ($_POST['ticket_id'] ?? 0);
 
     if ($accept_id) {
-        // ป้องกัน race condition: รับได้เฉพาะตั๋วที่ยังไม่มีใครรับ
-        $stmt = $pdo->prepare("
-            UPDATE tickets 
-            SET assigned_to = ?, status = 'in_progress', updated_at = NOW() 
-            WHERE id = ? AND assigned_to IS NULL
-        ");
-        $stmt->execute([$_SESSION['user_id'], $accept_id]);
+
+   $stmt = $pdo->prepare("
+    UPDATE tickets
+    SET assigned_to = ?, status = 'in_progress', updated_at = NOW()
+    WHERE id = ? AND assigned_to IS NULL
+");
+$stmt->execute([$_SESSION['user_id'], $accept_id]);
 
         if ($stmt->rowCount() > 0) {
             $stmt2 = $pdo->prepare("
@@ -25,16 +25,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'accep
             ");
             $stmt2->execute([$accept_id, $_SESSION['user_id']]);
 
-            // ส่งแจ้งเตือนพนักงานผู้แจ้ง
+            // ส่งแจ้งเตือนครูผู้แจ้ง
             $t_stmt = $pdo->prepare("SELECT ticket_no, user_id FROM tickets WHERE id = ?");
             $t_stmt->execute([$accept_id]);
             $t_info = $t_stmt->fetch(PDO::FETCH_ASSOC);
             if ($t_info) {
-                // แจ้งเตือนพนักงาน
-                addNotification($pdo, $t_info['user_id'], "ช่างรับงานแล้ว ({$t_info['ticket_no']})", "ช่าง IT ได้กดรับ Ticket ของคุณและกำลังเริ่มดำเนินการ", BASE_URL . "/employee/view_ticket.php?id={$accept_id}", $accept_id);
-                // แจ้งเตือน Manager และ Admin
-                addNotificationToRole($pdo, 'manager', "ช่างรับงานแล้ว ({$t_info['ticket_no']})", "ช่าง {$_SESSION['fullname']} ได้กดรับ Ticket แล้ว", BASE_URL . "/manager/assign_tickets.php", $accept_id);
-                addNotificationToRole($pdo, 'admin', "ช่างรับงานแล้ว ({$t_info['ticket_no']})", "ช่าง {$_SESSION['fullname']} ได้กดรับ Ticket แล้ว", BASE_URL . "/admin/manage_tickets.php", $accept_id);
+                // แจ้งเตือนครู
+                addNotification($pdo, $t_info['user_id'], "ช่างรับงานแล้ว ({$t_info['ticket_no']})", "ช่างได้กดรับ Ticket ของคุณและกำลังเริ่มดำเนินการ", BASE_URL . "/teacher/view_ticket.php?id={$accept_id}", $accept_id);
+                // แจ้งเตือน Admin
+                addNotificationToRole($pdo, 'admin', "ช่างรับงานแล้ว ({$t_info['ticket_no']})", "ช่าง {$_SESSION['fullname']} ได้กดรับ Ticket แล้ว", BASE_URL . "/admin/assign_tickets.php", $accept_id);
             }
 
             header("Location: " . BASE_URL . "/technician/update_ticket.php?id=$accept_id&accepted=1");
@@ -57,15 +56,22 @@ if (!$ticket_id) {
 }
 
 // ดึงข้อมูล ticket เฉพาะที่มอบหมายให้ช่างคนนี้
+
 $stmt = $pdo->prepare("
-    SELECT t.*, u.fullname as employee_name
+    SELECT
+        t.*,
+        u.fullname AS employee_name,
+        dt.name AS device_type,
+        b.name AS building
     FROM tickets t
-    JOIN users u ON t.user_id = u.id
+    LEFT JOIN users u ON t.user_id = u.id
+    LEFT JOIN device_types dt ON dt.id = t.device_type_id
+    LEFT JOIN buildings b ON b.id = t.building_id
     WHERE t.id = ? AND t.assigned_to = ?
 ");
+
 $stmt->execute([$ticket_id, $_SESSION['user_id']]);
 $ticket = $stmt->fetch(PDO::FETCH_ASSOC);
-
 if (!$ticket) {
     header("Location: " . BASE_URL . "/technician/dashboard.php");
     exit();
@@ -129,9 +135,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             // 1. เพิ่มประวัติการอัปเดต
             $stmt = $pdo->prepare("
-                INSERT INTO ticket_updates (ticket_id, updated_by, old_status, new_status, note, image, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, NOW())
-            ");
+    INSERT INTO ticket_updates (ticket_id, updated_by, old_status, new_status, note, image_path, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, NOW())
+");
             $stmt->execute([$ticket_id, $_SESSION['user_id'], $old_status, $new_status, $note, $image_name]);
 
             // 2. อัปเดตสถานะ ticket หลัก
@@ -142,23 +148,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->commit();
 
-            // แจ้งเตือนพนักงานผู้แจ้ง
+            // แจ้งเตือนครูผู้แจ้ง
             $s_map = ['open'=>'รอดำเนินการ','in_progress'=>'กำลังแก้ไข','resolved'=>'แก้ไขแล้ว','closed'=>'ปิดแล้ว'];
             $st_label = $s_map[$new_status] ?? $new_status;
             $short_note = mb_substr($note, 0, 50, 'UTF-8') . (mb_strlen($note, 'UTF-8') > 50 ? '...' : '');
-            addNotification($pdo, $ticket['user_id'], "อัปเดต Ticket ({$ticket['ticket_no']})", "สถานะ: {$st_label} | รายละเอียด: {$short_note}", BASE_URL . "/employee/view_ticket.php?id={$ticket_id}", $ticket_id);
+            addNotification($pdo, $ticket['user_id'], "อัปเดต Ticket ({$ticket['ticket_no']})", "สถานะ: {$st_label} | รายละเอียด: {$short_note}", BASE_URL . "/teacher/view_ticket.php?id={$ticket_id}", $ticket_id);
 
-            // แจ้งเตือน Manager และ Admin
-            addNotificationToRole($pdo, 'manager', "ช่างอัปเดต Ticket ({$ticket['ticket_no']})", "สถานะเปลี่ยนเป็น: {$st_label}", BASE_URL . "/manager/assign_tickets.php", $ticket_id);
-            addNotificationToRole($pdo, 'admin', "ช่างอัปเดต Ticket ({$ticket['ticket_no']})", "สถานะเปลี่ยนเป็น: {$st_label}", BASE_URL . "/admin/manage_tickets.php", $ticket_id);
+            // แจ้งเตือน Admin
+            addNotificationToRole($pdo, 'admin', "ช่างอัปเดต Ticket ({$ticket['ticket_no']})", "สถานะเปลี่ยนเป็น: {$st_label}", BASE_URL . "/admin/assign_tickets.php", $ticket_id);
 
             header("Location: " . BASE_URL . "/technician/update_ticket.php?id=$ticket_id&success=1");
             exit();
 
-        } catch (Exception $e) {
-            $pdo->rollBack();
-            $errors[] = "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง";
-        }
+       } catch (Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+
+   error_log("Ticket update error: " . $e->getMessage());
+$errors[] = "สาเหตุ: " . $e->getMessage();
+}
     }
 }
 
@@ -208,11 +217,14 @@ $status_text = ['open'=>'รอดำเนินการ','in_progress'=>'ก�
             <?php if (!empty($ticket['device_type']) || !empty($ticket['device_name'])): ?>
             <hr>
             <div class="row small text-muted">
-                <div class="col-6">ประเภทอุปกรณ์: <?= htmlspecialchars($ticket['device_type']) ?></div>
-                <div class="col-6">ชื่ออุปกรณ์: <?= htmlspecialchars($ticket['device_name']) ?></div>
-                <div class="col-6">Serial No.: <?= htmlspecialchars($ticket['serial_no']) ?></div>
-                <?php $bld_label = (mb_strpos($ticket['building'] ?? '', 'อาคาร') === 0) ? $ticket['building'] : ('อาคาร ' . $ticket['building']); ?>
-                <div class="col-6">สถานที่: <?= htmlspecialchars($bld_label) ?> ชั้น <?= htmlspecialchars($ticket['floor']) ?> ห้อง <?= htmlspecialchars($ticket['room']) ?></div>
+                <div class="col-6">ประเภทอุปกรณ์: <?= htmlspecialchars($ticket['device_type'] ?? '-') ?></div>
+                <div class="col-6">ชื่ออุปกรณ์: <?= htmlspecialchars($ticket['device_name'] ?? '-') ?></div>
+                <div class="col-6">Serial No.: <?= htmlspecialchars($ticket['serial_no'] ?? '-') ?></div>
+                <?php
+                $bld_name  = $ticket['building'] ?? '';
+                $bld_label = ($bld_name === '') ? '-' : ((mb_strpos($bld_name, 'อาคาร') === 0) ? $bld_name : 'อาคาร ' . $bld_name);
+                ?>
+                <div class="col-6">สถานที่: <?= htmlspecialchars($bld_label) ?> ชั้น <?= htmlspecialchars($ticket['floor'] ?? '-') ?> ห้อง <?= htmlspecialchars($ticket['room'] ?? '-') ?></div>
             </div>
             <?php endif; ?>
 
@@ -272,14 +284,13 @@ $status_text = ['open'=>'รอดำเนินการ','in_progress'=>'ก�
                     <small class="text-muted"><?= date('d/m/Y H:i', strtotime($u['created_at'])) ?></small>
                 </div>
                 <div class="mt-1"><?= nl2br(htmlspecialchars($u['note'])) ?></div>
-                <?php if (!empty($u['image'])): ?>
-                    <div class="mt-2">
-                        <a href="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($u['image']) ?>" target="_blank">
-                            <img src="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($u['image']) ?>" 
-                                 style="max-width:180px; border-radius:8px; border:1px solid #e5e7eb;">
-                        </a>
-                    </div>
-                <?php endif; ?>
+       <?php if (!empty($u['image_path'])): ?>
+    <div class="mt-2">
+        <a href="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($u['image_path']) ?>" target="_blank">
+            <img src="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($u['image_path']) ?>" alt="รูปภาพอัปเดต" style="max-width:180px; border-radius:8px; border:1px solid #e5e7eb;">
+        </a>
+    </div>
+<?php endif; ?>
             </div>
         <?php endforeach; ?>
     <?php endif; ?>

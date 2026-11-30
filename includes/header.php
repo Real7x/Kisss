@@ -4,6 +4,12 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 $current_page = basename($_SERVER['PHP_SELF']);
 $current_dir  = basename(dirname($_SERVER['PHP_SELF']));
+
+$role_names = [
+    'teacher'    => 'ครู',
+    'technician' => 'ช่าง',
+    'admin'      => 'ผู้ดูแลระบบ'
+];
 ?>
 <!DOCTYPE html>
 <html lang="th">
@@ -189,15 +195,23 @@ $current_dir  = basename(dirname($_SERVER['PHP_SELF']));
         .main-wrap { margin-left: 240px; padding-top: 60px; flex: 1; min-height: 100vh; transition: margin-left 0.25s ease; }
         .main-content { padding: 28px; max-width: 1400px; margin: 0 auto; }
 
-        /* Mobile */
-        @media (max-width: 768px) {
-            .sidebar { transform: translateX(-100%); }
-            .sidebar.open { transform: translateX(0); }
-            .topbar { left: 0; padding: 0 18px; }
-            .main-wrap { margin-left: 0; }
-            .btn-hamburger { display: block; }
-            .main-content { padding: 18px; }
-        }
+        
+/* Mobile */
+@media (max-width: 768px) {
+    .sidebar { transform: translateX(-100%); }
+    .sidebar.open { transform: translateX(0); }
+    .topbar { left: 0; padding: 0 18px; }
+
+    .main-wrap {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .btn-hamburger { display: block; }
+    .main-content { padding: 18px; }
+}
+
+        
     </style>
 </head>
 <body>
@@ -215,87 +229,72 @@ $current_dir  = basename(dirname($_SERVER['PHP_SELF']));
     <div class="sidebar-menu">
         <?php if (isset($_SESSION['role'])): ?>
 
-        <?php if ($_SESSION['role'] === 'employee'): ?>
+        <?php if ($_SESSION['role'] === 'teacher'): ?>
             <div class="sidebar-section">เมนู</div>
-            <a href="<?= BASE_URL ?>/employee/dashboard.php"
-               class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='employee' ? 'active':'' ?>">
-                <i class="bi bi-house"></i> หน้าหลัก
+            <a href="<?= BASE_URL ?>/teacher/dashboard.php"
+               class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='teacher' ? 'active':'' ?>">
+                 หน้าหลัก
             </a>
-            <a href="<?= BASE_URL ?>/employee/submit_ticket.php"
+            <a href="<?= BASE_URL ?>/teacher/submit_ticket.php"
                class="sidebar-item <?= $current_page==='submit_ticket.php' ? 'active':'' ?>">
-                <i class="bi bi-plus-circle"></i> แจ้งปัญหา
+                 แจ้งปัญหา
             </a>
-            <a href="<?= BASE_URL ?>/employee/profile.php"
+            <a href="<?= BASE_URL ?>/teacher/profile.php"
                class="sidebar-item <?= $current_page==='profile.php' ? 'active':'' ?>">
-                <i class="bi bi-person"></i> ข้อมูลส่วนตัว
+                ข้อมูลส่วนตัว
             </a>
 
         <?php elseif ($_SESSION['role'] === 'technician'): ?>
             <div class="sidebar-section">เมนู</div>
             <a href="<?= BASE_URL ?>/technician/dashboard.php"
                class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='technician' ? 'active':'' ?>">
-                <i class="bi bi-house"></i> หน้าหลัก
+                หน้าหลัก
             </a>
             <a href="<?= BASE_URL ?>/technician/my_tickets.php"
                class="sidebar-item <?= $current_page==='my_tickets.php' ? 'active':'' ?>">
-                <i class="bi bi-tools"></i> Ticket ของฉัน
+                 รายการแจ้งซ่อม
             </a>
-            <a href="<?= BASE_URL ?>/employee/profile.php"
+            <a href="<?= BASE_URL ?>/teacher/profile.php"
                class="sidebar-item <?= $current_page==='profile.php' ? 'active':'' ?>">
-                <i class="bi bi-person"></i> ข้อมูลส่วนตัว
+                 ข้อมูลส่วนตัว
             </a>
 
         <?php elseif ($_SESSION['role'] === 'admin'): ?>
             <div class="sidebar-section">ภาพรวม</div>
             <a href="<?= BASE_URL ?>/admin/dashboard.php"
                class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='admin' ? 'active':'' ?>">
-                <i class="bi bi-speedometer2"></i> แดชบอร์ด
+                ภาพรวม
             </a>
             <div class="sidebar-section">จัดการ</div>
+            <a href="<?= BASE_URL ?>/admin/assign_tickets.php"
+               class="sidebar-item <?= $current_page==='assign_tickets.php' ? 'active':'' ?>">
+                 มอบหมายงาน
+            </a>
+
             <a href="<?= BASE_URL ?>/admin/manage_users.php"
                class="sidebar-item <?= $current_page==='manage_users.php' ? 'active':'' ?>">
-                <i class="bi bi-people"></i> ผู้ใช้งาน
-            </a>
-            <a href="<?= BASE_URL ?>/admin/manage_tickets.php"
-               class="sidebar-item <?= $current_page==='manage_tickets.php' ? 'active':'' ?>">
-                <i class="bi bi-ticket-detailed"></i> Ticket
+                 ผู้ใช้งาน
             </a>
             <div class="sidebar-section">ตั้งค่าระบบ</div>
             <a href="<?= BASE_URL ?>/admin/manage_departments.php"
                class="sidebar-item <?= $current_page==='manage_departments.php' ? 'active':'' ?>">
-                <i class="bi bi-diagram-3"></i> จัดการข้อมูลแผนก
+                 กลุ่มสาระ
             </a>
             <a href="<?= BASE_URL ?>/admin/manage_device_types.php"
                class="sidebar-item <?= $current_page==='manage_device_types.php' ? 'active':'' ?>">
-                <i class="bi bi-pc-display"></i> จัดการข้อมูลอุปกรณ์
+                 จัดการข้อมูลอุปกรณ์
             </a>
             <a href="<?= BASE_URL ?>/admin/manage_buildings.php"
                class="sidebar-item <?= $current_page==='manage_buildings.php' ? 'active':'' ?>">
-                <i class="bi bi-building"></i> จัดการข้อมูลอาคาร / ตึก
+                 จัดการข้อมูลอาคาร / ตึก
             </a>
-            <a href="<?= BASE_URL ?>/employee/profile.php"
+            <a href="<?= BASE_URL ?>/teacher/profile.php"
                class="sidebar-item <?= $current_page==='profile.php' ? 'active':'' ?>">
-                <i class="bi bi-person"></i> ข้อมูลส่วนตัว
+                 ข้อมูลส่วนตัว
             </a>
             <a href="<?= BASE_URL ?>/admin/backup.php"
                class="sidebar-item <?= $current_page==='backup.php' ? 'active':'' ?>">
-                <i class="bi bi-database-down"></i> สำรองข้อมูล
-            </a>
-
-        <?php elseif ($_SESSION['role'] === 'manager'): ?>
-            <div class="sidebar-section">ภาพรวม</div>
-            <a href="<?= BASE_URL ?>/manager/dashboard.php"
-               class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='manager' ? 'active':'' ?>">
-                <i class="bi bi-speedometer2"></i> แดชบอร์ด
-            </a>
-            <div class="sidebar-section">จัดการ</div>
-            <a href="<?= BASE_URL ?>/manager/assign_tickets.php"
-               class="sidebar-item <?= $current_page==='assign_tickets.php' ? 'active':'' ?>">
-                <i class="bi bi-person-check"></i> มอบหมายงาน
-            </a>
-            <a href="<?= BASE_URL ?>/employee/profile.php"
-               class="sidebar-item <?= $current_page==='profile.php' ? 'active':'' ?>">
-                <i class="bi bi-person"></i> ข้อมูลส่วนตัว
+                 สำรองข้อมูล
             </a>
         <?php endif; ?>
 
@@ -310,7 +309,7 @@ $current_dir  = basename(dirname($_SERVER['PHP_SELF']));
             </div>
             <div class="sidebar-user-info">
                 <div class="sidebar-user-name"><?= htmlspecialchars($_SESSION['fullname']) ?></div>
-                <div class="sidebar-user-role"><?= htmlspecialchars($_SESSION['role']) ?></div>
+                <div class="sidebar-user-role"><?= htmlspecialchars($role_names[$_SESSION['role']] ?? $_SESSION['role']) ?></div>
             </div>
         </div>
         <?php endif; ?>

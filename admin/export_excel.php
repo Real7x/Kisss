@@ -17,12 +17,17 @@ $dateTo   = $_GET['date_to'] ?? null;
 $status   = $_GET['status'] ?? 'all';
 
 // ---- Query รายการ Ticket (join pattern เดียวกับ manage_tickets.php) ----
-$sql = "SELECT t.*, u.fullname AS reporter_name, u.department AS reporter_dept,
-               u2.fullname AS tech_name
+$sql = "SELECT
+            t.*,
+            u.fullname AS reporter_name,
+            d.name AS reporter_dept,
+            u2.fullname AS tech_name
         FROM tickets t
         JOIN users u ON t.user_id = u.id
+        LEFT JOIN departments d ON u.department_id = d.id
         LEFT JOIN users u2 ON t.assigned_to = u2.id
         WHERE 1=1";
+
 $params = [];
 
 if ($dateFrom) {

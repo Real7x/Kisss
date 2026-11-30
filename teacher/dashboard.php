@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../config/db.php';
-requireRole('employee');
+requireRole(['teacher', 'admin']);
 
 // ดึงสรุปจำนวน Ticket ของผู้ใช้นี้
 $stats_stmt = $pdo->prepare("
@@ -49,9 +49,10 @@ $total_rows  = (int)$total->fetchColumn();
 $total_pages = max(1, ceil($total_rows / $perpage));
 
 $stmt = $pdo->prepare("
-    SELECT t.*, u.fullname as tech_name, u.department as tech_dept
+    SELECT t.*, u.fullname AS tech_name, d.name AS tech_dept
     FROM tickets t
     LEFT JOIN users u ON t.assigned_to = u.id
+    LEFT JOIN departments d ON d.id = u.department_id
     WHERE $whereSQL
     ORDER BY t.created_at DESC
     LIMIT $perpage OFFSET $offset
@@ -160,7 +161,7 @@ $priority_text = [
         <h4 class="dash-title">ติดตามการแจ้งซ่อมของฉัน</h4>
         <p class="dash-sub">สวัสดี, <?= htmlspecialchars($_SESSION['fullname']) ?> — ตรวจสอบสถานะงานซ่อมอุปกรณ์ของคุณได้ที่นี่</p>
     </div>
-    <a href="<?= BASE_URL ?>/employee/submit_ticket.php" class="btn-new-ticket">
+    <a href="<?= BASE_URL ?>/teacher/submit_ticket.php" class="btn-new-ticket">
         <i class="bi bi-plus-circle"></i> แจ้งปัญหาใหม่
     </a>
 </div>
@@ -235,7 +236,7 @@ $priority_text = [
                             <span class="text-muted"><i class="bi bi-clock me-1"></i>รอช่างรับงาน</span>
                         <?php endif; ?>
                     </div>
-                    <a href="<?= BASE_URL ?>/employee/view_ticket.php?id=<?= $t['id'] ?>" class="btn-detail">
+                    <a href="<?= BASE_URL ?>/teacher/view_ticket.php?id=<?= $t['id'] ?>" class="btn-detail">
                         ดูรายละเอียด <i class="bi bi-chevron-right"></i>
                     </a>
                 </div>

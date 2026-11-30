@@ -78,13 +78,26 @@ $status_filter   = $_GET['status'] ?? 'all';
 $priority_filter = $_GET['priority'] ?? 'all';
 $search          = trim($_GET['search'] ?? '');
 
+
 $query = "
-    SELECT t.*, u.fullname as reporter_name, u.department as reporter_dept, u2.fullname as tech_name
+    SELECT
+        t.*,
+        u.fullname AS reporter_name,
+        d.name AS reporter_dept,
+        u2.fullname AS tech_name,
+        dt.name AS device_type,
+        b.name AS building
     FROM tickets t
     JOIN users u ON t.user_id = u.id
+    LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN users u2 ON t.assigned_to = u2.id
+    LEFT JOIN device_types dt ON dt.id = t.device_type_id
+    LEFT JOIN buildings b ON b.id = t.building_id
     WHERE 1=1
 ";
+
+$params = [];
+
 $params = [];
 
 if ($status_filter !== 'all') {

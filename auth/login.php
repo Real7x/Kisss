@@ -185,16 +185,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </head>
 <body>
 
-<div class="login-card">
+    <div class="login-card">
     <div class="login-header">
         <div class="logo-badge">
             <i class="bi bi-pc-display"></i>
         </div>
-        <h4>IT Support Helpdesk</h4>
-        <p>ระบบแจ้งซ่อมและจัดการงานไอที</p>
+        <h3>School Computer and Equipment Repair System </h3>
+        <p>ระบบแจ้งซ่อมคอมพิวเตอร์และอุปกรณ์ออนไลน์ภายในโรงเรียน</p>
         <div class="login-clock">
             <div class="lc-time"><i class="bi bi-clock"></i> <span id="loginTime">--:--:--</span> น.</div>
             <div class="lc-date" id="loginDate"></div>
+            
         </div>
     </div>
     <div class="card-body">

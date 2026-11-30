@@ -8,23 +8,32 @@ $filter = $_GET['status'] ?? 'all';
 $allowed_filters = ['all', 'open', 'in_progress', 'resolved', 'closed'];
 if (!in_array($filter, $allowed_filters)) $filter = 'all';
 
-// ดึง ticket ทั้งหมดที่ "ฉัน" รับผิดชอบ
+
+ // ดึง Ticket ทั้งหมดที่ฉันรับผิดชอบ
 $sql = "
-    SELECT t.*, u.fullname as reporter, u.department
+    SELECT
+        t.*,
+        u.fullname AS reporter,
+        d.name AS department
     FROM tickets t
     JOIN users u ON t.user_id = u.id
+    LEFT JOIN departments d ON u.department_id = d.id
     WHERE t.assigned_to = :uid
 ";
+
 if ($filter !== 'all') {
     $sql .= " AND t.status = :status";
 }
+
 $sql .= " ORDER BY FIELD(t.priority, 'urgent', 'high', 'medium', 'low'), t.created_at DESC";
 
 $stmt = $pdo->prepare($sql);
 $stmt->bindValue(':uid', $_SESSION['user_id'], PDO::PARAM_INT);
+
 if ($filter !== 'all') {
     $stmt->bindValue(':status', $filter);
 }
+
 $stmt->execute();
 $my_tickets = $stmt->fetchAll(PDO::FETCH_ASSOC);
 

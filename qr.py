@@ -1,7 +1,7 @@
 import qrcode
 
-# link เข้าสู่ระบบ (ผ่าน ngrok)
-data = "https://pyramid-bonus-subplot.ngrok-free.dev/auth/login.php"
+
+data = "https://itsupport68.wuaze.com/auth/login.php"
 
 img = qrcode.make(data)
 img.save("myqrcode.png")

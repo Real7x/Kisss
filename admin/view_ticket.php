@@ -6,25 +6,40 @@ requireRole('admin');
 $ticket_id = (int)($_GET['id'] ?? 0);
 
 if (!$ticket_id) {
-    header("Location: " . BASE_URL . "/admin/manage_tickets.php");
+    header("Location: " . BASE_URL . "/admin/assign_tickets.php");
     exit();
 }
 
-// ดึงรายละเอียด Ticket (admin ดูได้ทุก ticket)
+// ดึงรายละเอียด Ticket
 $stmt = $pdo->prepare("
-    SELECT t.*, 
-           reporter.fullname as reporter_name, reporter.department as reporter_dept, reporter.email as reporter_email,
-           tech.fullname as tech_name, tech.department as tech_dept, tech.email as tech_email
+    SELECT
+        t.*,
+        reporter.fullname AS reporter_name,
+        reporter.email    AS reporter_email,
+        d.name            AS reporter_dept,
+        b.name            AS building,
+        tech.fullname     AS tech_name,
+        tech.email        AS tech_email,
+        td.name           AS tech_dept
     FROM tickets t
-    JOIN users reporter ON t.user_id = reporter.id
-    LEFT JOIN users tech ON t.assigned_to = tech.id
+    LEFT JOIN users reporter
+        ON reporter.id = t.user_id
+    LEFT JOIN departments d
+        ON d.id = reporter.department_id
+    LEFT JOIN buildings b
+        ON b.id = t.building_id
+    LEFT JOIN users tech
+        ON tech.id = t.assigned_to
+    LEFT JOIN departments td
+        ON td.id = tech.department_id
     WHERE t.id = ?
 ");
+
 $stmt->execute([$ticket_id]);
 $ticket = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$ticket) {
-    header("Location: " . BASE_URL . "/admin/manage_tickets.php");
+    header("Location: " . BASE_URL . "/admin/assign_tickets.php");
     exit();
 }
 
@@ -59,6 +74,12 @@ $category_label = [
     'software' => 'ซอฟต์แวร์ (Software)',
     'network'  => 'เครือข่าย (Network)',
     'other'    => 'อื่นๆ / ไม่ระบุ'
+];
+
+$role_label = [
+    'teacher'    => 'ครู',
+    'technician' => 'ช่าง',
+    'admin'      => 'ผู้ดูแลระบบ'
 ];
 
 $st = $status_badge[$ticket['status']] ?? $status_badge['open'];
@@ -155,7 +176,7 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
 <!-- Header & Back Button -->
 <div class="view-header">
     <div class="d-flex align-items-center gap-3">
-        <a href="<?= BASE_URL ?>/admin/manage_tickets.php" class="btn-back">
+        <a href="<?= BASE_URL ?>/admin/assign_tickets.php" class="btn-back">
             <i class="bi bi-arrow-left"></i> ย้อนกลับ
         </a>
         <div>
@@ -172,8 +193,8 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
         <span class="badge-custom" style="background: <?= $st['bg'] ?>; color: <?= $st['color'] ?>;">
             <i class="bi <?= $st['icon'] ?>"></i> <?= $st['label'] ?>
         </span>
-        <a href="<?= BASE_URL ?>/admin/manage_tickets.php" class="btn-manage">
-            <i class="bi bi-sliders"></i> จัดการ
+        <a href="<?= BASE_URL ?>/admin/assign_tickets.php" class="btn-manage">
+            <i class="bi bi-person-check"></i> มอบหมาย
         </a>
     </div>
 </div>
@@ -196,7 +217,7 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
             <?php if (!empty($ticket['image_path'])): ?>
                 <div class="info-label mt-3">รูปภาพประกอบที่แนบมา</div>
                 <a href="<?= BASE_URL ?>/<?= htmlspecialchars($ticket['image_path']) ?>" target="_blank">
-                    <img src="<?= BASE_URL ?>/<?= htmlspecialchars($ticket['image_path']) ?>" alt="รูปภาพแจ้งซ่อม" class="img-preview-thumb">
+                    <img src="<?= BASE_URL ?>/<?= htmlspecialchars($ticket['image_path']) ?>" alt="รูปภาพแจ้งปัญหา" class="img-preview-thumb">
                 </a>
             <?php endif; ?>
         </div>
@@ -204,24 +225,26 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
         <!-- การ์ด Timeline ประวัติการดำเนินงาน -->
         <div class="ticket-card">
             <h5 class="fw-bold text-dark mb-4 d-flex align-items-center justify-content-between">
-                <span><i class="bi bi-clock-history text-primary me-2"></i>ประวัติการดำเนินงาน (Timeline)</span>
+                <span><i class="bi bi-clock-history text-primary me-2"></i>ประวัติการดำเนินงาน </span>
                 <span class="badge bg-secondary font-monospace fw-normal fs-6"><?= count($updates) ?> รายการ</span>
             </h5>
 
             <?php if (empty($updates)): ?>
                 <div class="text-center text-muted py-4">
-                    <i class="bi bi-hourglass-split fs-2 opacity-50 d-block mb-2"></i>
-                    ยังไม่มีการอัปเดตประวัติการซ่อมจากช่าง IT
+                    ยังไม่มีการอัปเดตการซ่อมจากช่าง
                 </div>
             <?php else: ?>
                 <div class="timeline-wrap">
-                    <?php foreach ($updates as $up): ?>
+                    <?php foreach ($updates as $up):
+                        // รองรับทั้ง image_path (ใหม่) และ image (เก่า)
+                        $up_img = $up['image_path'] ?? ($up['image'] ?? '');
+                    ?>
                         <div class="timeline-item">
                             <div class="timeline-dot"><i class="bi bi-check"></i></div>
                             <div class="timeline-content">
                                 <div class="d-flex align-items-center mb-1">
                                     <span class="timeline-user me-2"><i class="bi bi-person-circle me-1"></i><?= htmlspecialchars($up['updater_name']) ?></span>
-                                    <span class="badge bg-light text-dark border me-2" style="font-size:10.5px;"><?= htmlspecialchars($up['updater_role']) ?></span>
+                                    <span class="badge bg-light text-dark border me-2" style="font-size:10.5px;"><?= htmlspecialchars($role_label[$up['updater_role']] ?? $up['updater_role']) ?></span>
                                     <span class="timeline-time"><i class="bi bi-clock me-1"></i><?= date('d/m/Y H:i', strtotime($up['created_at'])) ?> น.</span>
                                 </div>
 
@@ -236,10 +259,16 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
                                     <div class="timeline-note"><?= htmlspecialchars($up['note']) ?></div>
                                 <?php endif; ?>
 
-                                <?php if (!empty($up['image'])): ?>
+                                <?php if (!empty($up_img)): ?>
+                                    <?php
+                                        // ถ้าเป็นชื่อไฟล์ล้วน ให้ต่อ path uploads/updates ให้
+                                        $img_url = (strpos($up_img, '/') === false)
+                                            ? BASE_URL . '/uploads/updates/' . $up_img
+                                            : BASE_URL . '/' . $up_img;
+                                    ?>
                                     <div class="mt-2">
-                                        <a href="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($up['image']) ?>" target="_blank">
-                                            <img src="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($up['image']) ?>" alt="รูปภาพอัปเดต" class="img-preview-thumb" style="max-height:140px;">
+                                        <a href="<?= htmlspecialchars($img_url) ?>" target="_blank">
+                                            <img src="<?= htmlspecialchars($img_url) ?>" alt="รูปภาพอัปเดต" class="img-preview-thumb" style="max-height:140px;">
                                         </a>
                                     </div>
                                 <?php endif; ?>
@@ -257,11 +286,11 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
 
         <!-- สถานที่ & ข้อมูลอุปกรณ์ -->
         <div class="ticket-card mb-4">
-            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3"><i class="bi bi-geo-alt text-primary me-2"></i>สถานที่แจ้งซ่อม</h6>
+            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3"><i class="bi bi-geo-alt text-primary me-2"></i>สถานที่แจ้งปัญหา</h6>
 
             <div class="mb-3">
                 <div class="info-label">อาคาร / ตึก</div>
-                <div class="info-value"><i class="bi bi-building me-1 text-muted"></i><?= htmlspecialchars($ticket['building'] ?: '-') ?></div>
+                <div class="info-value"><i class="bi bi-building me-1 text-muted"></i><?= htmlspecialchars($ticket['building'] ?? '-' ?: '-') ?></div>
             </div>
 
             <div class="row g-2 mb-3">
@@ -284,7 +313,7 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
 
             <div class="mb-3">
                 <div class="info-label">ประเภทอุปกรณ์</div>
-                <div class="info-value"><?= htmlspecialchars($ticket['device_type'] ?: '-') ?></div>
+                <div class="info-value"><?= htmlspecialchars($ticket['device_type'] ?? '-' ?: '-') ?></div>
             </div>
 
             <div class="mb-3">
@@ -326,7 +355,7 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
                     </div>
                     <div>
                         <div class="fw-bold text-dark"><?= htmlspecialchars($ticket['tech_name']) ?></div>
-                        <div class="text-muted small"><?= htmlspecialchars($ticket['tech_dept'] ?: 'แผนก IT Support') ?></div>
+                        <div class="text-muted small"><?= htmlspecialchars($ticket['tech_dept'] ?: 'ช่างผู้ดูแล') ?></div>
                         <?php if (!empty($ticket['tech_email'])): ?>
                             <div class="text-primary small mt-1"><i class="bi bi-envelope me-1"></i><?= htmlspecialchars($ticket['tech_email']) ?></div>
                         <?php endif; ?>
@@ -334,7 +363,7 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
                 </div>
             <?php else: ?>
                 <div class="text-muted text-center py-3 small">
-                    <i class="bi bi-hourglass me-1"></i> อยู่ในระหว่างรอผู้จัดการมอบหมายช่าง
+                    <i class="bi bi-hourglass me-1"></i> อยู่ในระหว่างรอผู้ดูแลระบบมอบหมายช่าง
                 </div>
             <?php endif; ?>
         </div>

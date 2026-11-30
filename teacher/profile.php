@@ -6,14 +6,61 @@ requireLogin();
 $success = '';
 $error   = '';
 
-// ดึงข้อมูลปัจจุบัน
-$stmt = $pdo->prepare("SELECT * FROM users WHERE id = ?");
-$stmt->execute([$_SESSION['user_id']]);
-$user = $stmt->fetch(PDO::FETCH_ASSOC);
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken();
 }
+
+// ดึงรายชื่อแผนก/กลุ่มสาระ
+$departments = $pdo->query("SELECT id, name FROM departments ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
+
+// บันทึกข้อมูลส่วนตัว
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
+    $uid           = (int) $_SESSION['user_id'];
+    $fullname      = trim($_POST['fullname'] ?? '');
+    $email         = trim($_POST['email'] ?? '');
+    $department_id = !empty($_POST['department']) ? (int) $_POST['department'] : null;
+
+    if ($fullname === '') {
+        $error = 'กรุณากรอกชื่อ-นามสกุล';
+    } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = 'รูปแบบอีเมลไม่ถูกต้อง';
+    } else {
+        $email_taken = false;
+        if ($email !== '') {
+            $c = $pdo->prepare("SELECT COUNT(*) FROM users WHERE email = ? AND id != ?");
+            $c->execute([$email, $uid]);
+            $email_taken = $c->fetchColumn() > 0;
+        }
+
+        if ($department_id !== null) {
+            $chk = $pdo->prepare("SELECT COUNT(*) FROM departments WHERE id = ?");
+            $chk->execute([$department_id]);
+            if ($chk->fetchColumn() == 0) {
+                $department_id = null;
+            }
+        }
+
+        if ($email_taken) {
+            $error = "อีเมล '{$email}' ถูกใช้งานโดยผู้ใช้คนอื่นแล้ว";
+        } else {
+            $pdo->prepare("UPDATE users SET fullname = ?, email = ?, department_id = ? WHERE id = ?")
+                ->execute([$fullname, $email !== '' ? $email : null, $department_id, $uid]);
+
+            $_SESSION['fullname'] = $fullname; // ให้ชื่อบน header เปลี่ยนทันที
+            $success = 'บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว';
+        }
+    }
+}
+
+// ดึงข้อมูลปัจจุบัน (ต้องอยู่หลังบันทึก เพื่อแสดงค่าล่าสุด)
+$stmt = $pdo->prepare("
+    SELECT u.*, d.name AS department
+    FROM users u
+    LEFT JOIN departments d ON d.id = u.department_id
+    WHERE u.id = ?
+");
+$stmt->execute([$_SESSION['user_id']]);
+$user = $stmt->fetch(PDO::FETCH_ASSOC);
 
 // เปลี่ยนรหัสผ่าน
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
@@ -38,9 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
 }
 
 $role_text = [
-    'employee'   => 'พนักงาน',
-    'technician' => 'ช่าง IT',
-    'manager'    => 'ผู้จัดการ',
+    'teacher'    => 'ครู',
+    'technician' => 'ช่าง',
     'admin'      => 'ผู้ดูแลระบบ'
 ];
 ?>
@@ -74,7 +120,6 @@ $role_text = [
                 <h6 class="fw-bold mb-0"><i class="bi bi-person me-2"></i>ข้อมูลส่วนตัว</h6>
             </div>
             <div class="card-body">
-                <!-- แสดง role + username -->
                 <div class="d-flex align-items-center gap-3 mb-4">
                     <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center"
                          style="width:56px;height:56px;font-size:1.5rem;">
@@ -89,26 +134,34 @@ $role_text = [
                     </div>
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">ชื่อ-นามสกุล</label>
-                    <input type="text" class="form-control"
-                           value="<?= htmlspecialchars($user['fullname']) ?>" disabled>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">อีเมล</label>
-                    <input type="text" class="form-control"
-                           value="<?= htmlspecialchars($user['email'] ?? '-') ?>" disabled>
-                </div>
-                <div class="mb-4">
-                    <label class="form-label fw-semibold">แผนก</label>
-                    <input type="text" class="form-control"
-                           value="<?= htmlspecialchars($user['department'] ?? '-') ?>" disabled>
-                </div>
-                <div class="alert alert-light border mb-0">
-                    <i class="bi bi-info-circle me-1"></i>
-                    ชื่อ อีเมล และแผนก แก้ไขไม่ได้โปรดTicketเพื่อแจ้งกับแอดมินเพื่อแก้ไข
-        
-                </div>
+                <form method="POST">
+                    <?= csrfInput() ?>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">ชื่อ-นามสกุล <span class="text-danger">*</span></label>
+                        <input type="text" name="fullname" class="form-control"
+                               value="<?= htmlspecialchars($user['fullname']) ?>" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">อีเมล</label>
+                        <input type="email" name="email" class="form-control"
+                               value="<?= htmlspecialchars($user['email'] ?? '') ?>">
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">กลุ่มสาระ</label>
+                        <select name="department" class="form-select">
+                            <option value="">-- เลือกกลุ่มสาระ --</option>
+                            <?php foreach ($departments as $d): ?>
+                            <option value="<?= (int)$d['id'] ?>"
+                                <?= (int)($user['department_id'] ?? 0) === (int)$d['id'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($d['name']) ?>
+                            </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <button type="submit" name="update_profile" class="btn btn-primary w-100">
+                        <i class="bi bi-floppy me-1"></i>บันทึกข้อมูลส่วนตัว
+                    </button>
+                </form>
             </div>
         </div>
     </div>

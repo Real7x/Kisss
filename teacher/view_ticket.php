@@ -10,14 +10,34 @@ if (!$ticket_id) {
     exit();
 }
 
+// ตรวจว่าตาราง tickets มีคอลัมน์ประเภทอุปกรณ์แบบไหน (กัน error Unknown column)
+$ticket_cols = $pdo->query("SHOW COLUMNS FROM tickets")->fetchAll(PDO::FETCH_COLUMN);
+
+$deviceSelect = "NULL AS device_type_name";
+$deviceJoin   = "";
+if (in_array('device_type_id', $ticket_cols, true)) {
+    $deviceSelect = "dt.name AS device_type_name";
+    $deviceJoin   = "LEFT JOIN device_types dt ON t.device_type_id = dt.id";
+} elseif (in_array('device_type', $ticket_cols, true)) {
+    $deviceSelect = "t.device_type AS device_type_name";
+}
+
 // ดึงรายละเอียด Ticket
 $stmt = $pdo->prepare("
-    SELECT t.*, 
-           reporter.fullname as reporter_name, reporter.department as reporter_dept, reporter.email as reporter_email,
-           tech.fullname as tech_name, tech.department as tech_dept, tech.email as tech_email
+    SELECT t.*,
+           reporter.fullname AS reporter_name,
+           reporter.email AS reporter_email,
+           tech.fullname AS tech_name,
+           tech.email AS tech_email,
+           NULL AS reporter_dept,
+           NULL AS tech_dept,
+           b.name AS building_name,
+           $deviceSelect
     FROM tickets t
     JOIN users reporter ON t.user_id = reporter.id
     LEFT JOIN users tech ON t.assigned_to = tech.id
+    LEFT JOIN buildings b ON t.building_id = b.id
+    $deviceJoin
     WHERE t.id = ?
 ");
 $stmt->execute([$ticket_id]);
@@ -28,7 +48,7 @@ if (!$ticket) {
 }
 
 // เช็คสิทธิ์: พนักงานทั่วไปดูได้เฉพาะ Ticket ของตัวเอง
-if ($_SESSION['role'] === 'employee' && (int)$ticket['user_id'] !== (int)$_SESSION['user_id']) {
+if ($_SESSION['role'] === 'teacher' && (int)$ticket['user_id'] !== (int)$_SESSION['user_id']) {
     die("คุณไม่มีสิทธิ์เข้าถึงข้อมูล Ticket นี้");
 }
 
@@ -64,6 +84,22 @@ $category_label = [
     'network'  => 'เครือข่าย (Network)',
     'other'    => 'อื่นๆ / ไม่ระบุ'
 ];
+
+$role_label = [
+    'admin'      => 'ผู้ดูแลระบบ',
+    'manager'    => 'ผู้จัดการ',
+    'technician' => 'ช่าง',
+    'teacher'    => 'ครู',
+];
+
+function updateImageUrl(array $up): ?string {
+    $file = $up['image'] ?? $up['image_path'] ?? $up['attachment'] ?? '';
+    if ($file === '' || $file === null) return null;
+    if (strpos($file, 'uploads/') === 0) {
+        return BASE_URL . '/' . $file;
+    }
+    return BASE_URL . '/uploads/updates/' . $file;
+}
 
 $st = $status_badge[$ticket['status']] ?? $status_badge['open'];
 $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
@@ -157,7 +193,7 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
         </a>
         <div>
             <h4 class="fw-bold mb-0">
-                Ticket #<?= htmlspecialchars($ticket['ticket_no']) ?>
+                Ticket #<?= htmlspecialchars($ticket['ticket_no'] ?? $ticket['id']) ?>
             </h4>
             <span class="text-muted small">แจ้งเมื่อ <?= date('d/m/Y H:i', strtotime($ticket['created_at'])) ?> น.</span>
         </div>
@@ -175,13 +211,13 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
 <div class="row g-4">
     <!-- ฝั่งซ้าย: รายละเอียดปัญหา & ประวัติ Timeline -->
     <div class="col-lg-8">
-        
+
         <!-- การ์ดรายละเอียดปัญหา -->
         <div class="ticket-card">
             <h5 class="fw-bold text-dark mb-3">
                 <i class="bi bi-card-heading text-primary me-2"></i><?= htmlspecialchars($ticket['title']) ?>
             </h5>
-            
+
             <div class="info-label">อาการ / รายละเอียดปัญหาที่แจ้ง</div>
             <div class="p-3 bg-light rounded-3 text-dark mb-3" style="font-size:14px; line-height:1.6; white-space: pre-line;">
                 <?= htmlspecialchars($ticket['description']) ?>
@@ -198,7 +234,7 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
         <!-- การ์ด Timeline ประวัติการดำเนินงาน -->
         <div class="ticket-card">
             <h5 class="fw-bold text-dark mb-4 d-flex align-items-center justify-content-between">
-                <span><i class="bi bi-clock-history text-primary me-2"></i>ประวัติการดำเนินงาน (Timeline)</span>
+                <span><i class="bi bi-clock-history text-primary me-2"></i>ประวัติการดำเนินงาน </span>
                 <span class="badge bg-secondary font-monospace fw-normal fs-6"><?= count($updates) ?> รายการ</span>
             </h5>
 
@@ -215,14 +251,14 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
                             <div class="timeline-content">
                                 <div class="d-flex align-items-center mb-1">
                                     <span class="timeline-user me-2"><i class="bi bi-person-circle me-1"></i><?= htmlspecialchars($up['updater_name']) ?></span>
-                                    <span class="badge bg-light text-dark border me-2" style="font-size:10.5px;"><?= htmlspecialchars($up['updater_role']) ?></span>
+                                    <span class="badge bg-light text-dark border me-2" style="font-size:10.5px;"><?= htmlspecialchars($role_label[$up['updater_role']] ?? $up['updater_role']) ?></span>
                                     <span class="timeline-time"><i class="bi bi-clock me-1"></i><?= date('d/m/Y H:i', strtotime($up['created_at'])) ?> น.</span>
                                 </div>
 
-                                <?php if ($up['old_status'] !== $up['new_status'] && !empty($up['new_status'])): ?>
+                                <?php if (($up['old_status'] ?? null) !== ($up['new_status'] ?? null) && !empty($up['new_status'])): ?>
                                     <div class="my-2">
                                         <span class="small text-muted">เปลี่ยนสถานะ:</span>
-                                        <span class="badge bg-primary ms-1"><?= $status_badge[$up['new_status']]['label'] ?? $up['new_status'] ?></span>
+                                        <span class="badge bg-primary ms-1"><?= htmlspecialchars($status_badge[$up['new_status']]['label'] ?? $up['new_status']) ?></span>
                                     </div>
                                 <?php endif; ?>
 
@@ -230,10 +266,11 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
                                     <div class="timeline-note"><?= htmlspecialchars($up['note']) ?></div>
                                 <?php endif; ?>
 
-                                <?php if (!empty($up['image'])): ?>
+                                <?php $imgUrl = updateImageUrl($up); ?>
+                                <?php if ($imgUrl): ?>
                                     <div class="mt-2">
-                                        <a href="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($up['image']) ?>" target="_blank">
-                                            <img src="<?= BASE_URL ?>/uploads/updates/<?= htmlspecialchars($up['image']) ?>" alt="รูปภาพอัปเดต" class="img-preview-thumb" style="max-height:140px;">
+                                        <a href="<?= htmlspecialchars($imgUrl) ?>" target="_blank">
+                                            <img src="<?= htmlspecialchars($imgUrl) ?>" alt="รูปภาพอัปเดต" class="img-preview-thumb" style="max-height:140px;">
                                         </a>
                                     </div>
                                 <?php endif; ?>
@@ -252,20 +289,20 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
         <!-- สถานที่ & ข้อมูลอุปกรณ์ -->
         <div class="ticket-card mb-4">
             <h6 class="fw-bold text-dark border-bottom pb-2 mb-3"><i class="bi bi-geo-alt text-primary me-2"></i>สถานที่แจ้งซ่อม</h6>
-            
+
             <div class="mb-3">
                 <div class="info-label">อาคาร / ตึก</div>
-                <div class="info-value"><i class="bi bi-building me-1 text-muted"></i><?= htmlspecialchars($ticket['building'] ?: '-') ?></div>
+                <div class="info-value"><i class="bi bi-building me-1 text-muted"></i><?= htmlspecialchars($ticket['building_name'] ?? '-') ?></div>
             </div>
-            
+
             <div class="row g-2 mb-3">
                 <div class="col-6">
                     <div class="info-label">ชั้น</div>
-                    <div class="info-value"><?= htmlspecialchars($ticket['floor'] ?: '-') ?></div>
+                    <div class="info-value"><?= htmlspecialchars(($ticket['floor'] ?? '') ?: '-') ?></div>
                 </div>
                 <div class="col-6">
                     <div class="info-label">ห้อง</div>
-                    <div class="info-value"><?= htmlspecialchars($ticket['room'] ?: '-') ?></div>
+                    <div class="info-value"><?= htmlspecialchars(($ticket['room'] ?? '') ?: '-') ?></div>
                 </div>
             </div>
 
@@ -273,22 +310,22 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
 
             <div class="mb-3">
                 <div class="info-label">หมวดหมู่</div>
-                <div class="info-value"><?= htmlspecialchars($category_label[$ticket['category']] ?? $ticket['category']) ?></div>
+                <div class="info-value"><?= htmlspecialchars($category_label[$ticket['category'] ?? ''] ?? ($ticket['category'] ?? '-')) ?></div>
             </div>
 
             <div class="mb-3">
                 <div class="info-label">ประเภทอุปกรณ์</div>
-                <div class="info-value"><?= htmlspecialchars($ticket['device_type'] ?: '-') ?></div>
+                <div class="info-value"><?= htmlspecialchars(($ticket['device_type_name'] ?? '') ?: '-') ?></div>
             </div>
 
             <div class="mb-3">
                 <div class="info-label">ชื่อ / รุ่นอุปกรณ์</div>
-                <div class="info-value"><?= htmlspecialchars($ticket['device_name'] ?: '-') ?></div>
+                <div class="info-value"><?= htmlspecialchars(($ticket['device_name'] ?? '') ?: '-') ?></div>
             </div>
 
             <div>
                 <div class="info-label">หมายเลขเครื่อง / Serial No.</div>
-                <div class="info-value font-monospace small"><?= htmlspecialchars($ticket['serial_no'] ?: '-') ?></div>
+                <div class="info-value font-monospace small"><?= htmlspecialchars(($ticket['serial_no'] ?? '') ?: '-') ?></div>
             </div>
         </div>
 
@@ -299,11 +336,11 @@ $pr = $priority_badge[$ticket['priority']] ?? $priority_badge['medium'];
             <?php if (!empty($ticket['tech_name'])): ?>
                 <div class="d-flex align-items-center gap-3">
                     <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold" style="width:44px; height:44px; font-size:18px;">
-                        <?= mb_substr($ticket['tech_name'], 0, 1, 'UTF-8') ?>
+                        <?= htmlspecialchars(mb_substr($ticket['tech_name'], 0, 1, 'UTF-8')) ?>
                     </div>
                     <div>
                         <div class="fw-bold text-dark"><?= htmlspecialchars($ticket['tech_name']) ?></div>
-                        <div class="text-muted small"><?= htmlspecialchars($ticket['tech_dept'] ?: 'แผนก IT Support') ?></div>
+                        <div class="text-muted small"><?= htmlspecialchars(($ticket['tech_dept'] ?? '') ?: 'แผนก IT Support') ?></div>
                         <?php if (!empty($ticket['tech_email'])): ?>
                             <div class="text-primary small mt-1"><i class="bi bi-envelope me-1"></i><?= htmlspecialchars($ticket['tech_email']) ?></div>
                         <?php endif; ?>

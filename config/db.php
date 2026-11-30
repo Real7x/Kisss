@@ -1,8 +1,4 @@
 <?php
-/**
- * การตั้งค่าการเชื่อมต่อฐานข้อมูลและ BASE_URL
- * ออกแบบมาให้ Auto-detect คำนวณเส้นทางอัตโนมัติ ใครดาวน์โหลดไปรันเครื่องไหนหรือตั้งชื่อโฟลเดอร์อะไรก็ใช้งานได้ทันที
- */
 
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/notifications.php';
@@ -15,7 +11,7 @@ if (!defined('BASE_URL')) {
     define('BASE_URL', rtrim($base_path, '/'));
 }
 
-// ตรวจสอบสภาพแวดล้อม (Localhost vs Production Cloud)
+// ตรวจสอบสภาพแวดล้อม
 $server_name = $_SERVER['SERVER_NAME'] ?? '';
 
 $is_local = (
@@ -31,28 +27,22 @@ $is_local = (
 );
 
 if ($is_local) {
-    // ----------------------------------------------------
-    // ตั้งค่าสำหรับเครื่อง Local (XAMPP / WAMP / Localhost / Docker)
-    // ใช้ Environment Variable ก่อน ถ้าไม่มีค่อย fallback เป็นค่า XAMPP ปกติ
-    // ----------------------------------------------------
+    // ตั้งค่าสำหรับเครื่อง
+    // ใช้ Environment 
+  
     $host     = getenv('DB_HOST') ?: "127.0.0.1";
     $dbname   = getenv('DB_NAME') ?: "it_support";
     $username = getenv('DB_USER') ?: "root";
     $password = getenv('DB_PASS') ?: "";
 } else {
     // ----------------------------------------------------
-    // ตั้งค่าสำหรับบน Cloud (InfinityFree / Web Server)
-    // วิธีที่ปลอดภัย: ใช้ Environment Variable แทน hardcode
-    // ตัวอย่างตั้งใน .env หรือ server config:
-    //   DB_HOST=sql211.infinityfree.com
-    //   DB_NAME=if0_42458402_it_supportdb
-    //   DB_USER=if0_42458402
-    //   DB_PASS=your_password_here
+    // ตั้งค่าสำหรับบน  (InfinityFree / Web Server)
+  
     // ----------------------------------------------------
     $host     = getenv('DB_HOST') ?: "sql211.infinityfree.com";
     $dbname   = getenv('DB_NAME') ?: "if0_42458402_it_supportdb";
     $username = getenv('DB_USER') ?: "if0_42458402";
-    $password = getenv('DB_PASS') ?: ""; // ⚠️ อย่า hardcode password ที่นี่ ใช้ env แทน
+    $password = getenv('DB_PASS') ?: ""; 
 }
 
 try {

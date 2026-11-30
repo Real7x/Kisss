@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../config/db.php';
-requireRole('employee');
+requireRole('teacher');
 
 $success = '';
 $error   = '';
@@ -28,6 +28,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $category = 'other';
     }
 
+    $valid_priorities = ['low', 'medium', 'high', 'urgent'];
+    if (!in_array($priority, $valid_priorities)) {
+        $priority = 'medium';
+    }
+
     if (empty($description) || empty($building)) {
         $error = 'กรุณากรอกรายละเอียดปัญหา และเลือกอาคาร/สถานที่';
     } else {
@@ -40,12 +45,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // จัดการอัปโหลดรูปภาพ
         $image_path = null;
+        $saved_file = null;
         $ext        = '';
         if (!empty($_FILES['image']['name'])) {
-            $file      = $_FILES['image'];
+            $file         = $_FILES['image'];
             $allowed_ext  = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
             $allowed_mime = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-            $max_size  = 5 * 1024 * 1024; // 5MB
+            $max_size     = 5 * 1024 * 1024; // 5MB
 
             if ($file['error'] !== UPLOAD_ERR_OK) {
                 $error = 'เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ';
@@ -54,8 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($file['size'] <= 0) {
                 $error = 'ไฟล์ว่างเปล่า';
             } else {
-                // ตรวจจากเนื้อหาไฟล์จริง (mime_content_type) + whitelist extension
-                // ไม่อ่าน MIME จาก $_FILES['type'] เพราะ client ปลอมได้
+                // ตรวจจากเนื้อหาไฟล์จริง + whitelist extension
                 $ext  = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
                 $mime = mime_content_type($file['tmp_name']);
                 if (!in_array($ext, $allowed_ext) || !in_array($mime, $allowed_mime)) {
@@ -67,10 +72,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $filename   = 'ticket_' . time() . '_' . uniqid() . '.' . $ext;
                 $upload_dir = __DIR__ . '/../uploads/tickets/';
                 if (!file_exists($upload_dir)) {
-                    mkdir($upload_dir, 0777, true);
+                    mkdir($upload_dir, 0755, true);
                 }
                 if (move_uploaded_file($file['tmp_name'], $upload_dir . $filename)) {
                     $image_path = 'uploads/tickets/' . $filename;
+                    $saved_file = $upload_dir . $filename;
                 } else {
                     $error = 'ไม่สามารถบันทึกรูปภาพได้ กรุณาตรวจสอบโฟลเดอร์ uploads/tickets/';
                 }
@@ -78,35 +84,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (empty($error)) {
-            $title = ($device_type !== 'อุปกรณ์ทั่วไป' ? $device_type : 'แจ้งปัญหาซ่อม') . ($device_name !== 'ไม่ระบุชื่ออุปกรณ์' ? ': ' . $device_name : '');
+            $title = ($device_type !== 'อุปกรณ์ทั่วไป' ? $device_type : 'แจ้งปัญหาซ่อม')
+                . ($device_name !== 'ไม่ระบุชื่ออุปกรณ์' ? ': ' . $device_name : '');
 
-            $pdo->prepare("
-                INSERT INTO tickets
-                (ticket_no, user_id, title, description, image_path, category, device_type, device_name, serial_no, priority, building, floor, room)
-                VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ")->execute([
-                $_SESSION['user_id'], $title, $description, $image_path,
-                $category, $device_type, $device_name, $serial_no,
-                $priority, $building, $floor, $room
-            ]);
+            // แปลงชื่อประเภทอุปกรณ์เป็น ID
+            $device_type_id = null;
+            if ($device_type !== 'อุปกรณ์ทั่วไป') {
+                $stmt = $pdo->prepare("SELECT id FROM device_types WHERE name = ? LIMIT 1");
+                $stmt->execute([$device_type]);
+                $result = $stmt->fetchColumn();
+                if ($result !== false) {
+                    $device_type_id = (int) $result;
+                }
+            }
 
-            $new_id    = $pdo->lastInsertId();
-            $ticket_no = 'TK-' . str_pad($new_id, 6, '0', STR_PAD_LEFT);
-            $pdo->prepare("UPDATE tickets SET ticket_no = ? WHERE id = ?")->execute([$ticket_no, $new_id]);
+            // แปลงชื่ออาคารเป็น building_id
+            $stmt = $pdo->prepare("SELECT id FROM buildings WHERE name = ? LIMIT 1");
+            $stmt->execute([$building]);
+            $building_id = $stmt->fetchColumn();
 
-            // ส่งการแจ้งเตือนไปยัง Manager และ Admin
-            addNotificationToRole($pdo, 'manager', "มี Ticket ใหม่เข้ามา ({$ticket_no})", "หัวข้อ: {$title}", BASE_URL . "/manager/assign_tickets.php", $new_id);
-            addNotificationToRole($pdo, 'admin', "มี Ticket ใหม่เข้ามา ({$ticket_no})", "หัวข้อ: {$title}", BASE_URL . "/admin/manage_tickets.php", $new_id);
+            if ($building_id === false) {
+                $error = 'ไม่พบอาคารที่เลือก กรุณาเลือกอาคารอีกครั้ง';
+                if ($saved_file && file_exists($saved_file)) {
+                    unlink($saved_file); // ลบรูปที่อัปโหลดค้าง
+                }
+            } else {
+                $stmt = $pdo->prepare("
+                    INSERT INTO tickets
+                    (ticket_no, user_id, title, description, image_path,
+                     category, device_type_id, device_name, serial_no,
+                     priority, building_id, floor, room)
+                    VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                $stmt->execute([
+                    $_SESSION['user_id'],
+                    $title,
+                    $description,
+                    $image_path,
+                    $category,
+                    $device_type_id,
+                    $device_name,
+                    $serial_no,
+                    $priority,
+                    (int) $building_id,
+                    $floor,
+                    $room
+                ]);
 
-            $_SESSION['flash_success'] = "แจ้งปัญหาเรียบร้อยแล้ว! หมายเลข Ticket: {$ticket_no}";
-            header("Location: submit_ticket.php");
-            exit();
-        }
-    }
-}
+                $new_id    = $pdo->lastInsertId();
+                $ticket_no = 'TK-' . str_pad($new_id, 6, '0', STR_PAD_LEFT);
 
-$device_types = $pdo->query("SELECT name FROM device_types ORDER BY sort_order")->fetchAll(PDO::FETCH_COLUMN);
-$buildings    = $pdo->query("SELECT name FROM buildings ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
+                $pdo->prepare("UPDATE tickets SET ticket_no = ? WHERE id = ?")
+                    ->execute([$ticket_no, $new_id]);
+
+                // ส่งการแจ้งเตือนไปยัง Admin
+                addNotificationToRole(
+                    $pdo,
+                    'admin',
+                    "มี Ticket ใหม่เข้ามา ({$ticket_no})",
+                    "หัวข้อ: {$title}",
+                    BASE_URL . "/admin/assign_tickets.php",
+                    $new_id
+                );
+
+                $_SESSION['flash_success'] = "แจ้งปัญหาเรียบร้อยแล้ว! หมายเลข Ticket: {$ticket_no}";
+                header("Location: submit_ticket.php");
+                exit();
+            }
+        } // ปิด if (empty($error))
+    } // ปิด else ของการตรวจสอบ description และ building
+} // ปิด if ($_SERVER['REQUEST_METHOD'] === 'POST')
+
+// ดึงข้อมูลสำหรับแสดงในฟอร์ม
+$device_types = $pdo->query(
+    "SELECT name FROM device_types ORDER BY sort_order"
+)->fetchAll(PDO::FETCH_COLUMN);
+
+$buildings = $pdo->query(
+    "SELECT name FROM buildings ORDER BY name"
+)->fetchAll(PDO::FETCH_COLUMN);
+
 ?>
 <?php require_once __DIR__ . '/../includes/header.php'; ?>
 
@@ -209,10 +266,10 @@ $buildings    = $pdo->query("SELECT name FROM buildings ORDER BY name")->fetchAl
             <div>
                 <label class="f-label">ระดับความเร่งด่วน</label>
                 <select name="priority" class="f-select">
-                    <option value="low" <?= (($_POST['priority'] ?? '') === 'low') ? 'selected' : '' ?>>🟢 ไม่เร่ง — ใช้งานได้อยู่</option>
-                    <option value="medium" <?= (($_POST['priority'] ?? 'medium') === 'medium') ? 'selected' : '' ?>>🟡 ปานกลาง — ใช้งานลำบาก</option>
-                    <option value="high" <?= (($_POST['priority'] ?? '') === 'high') ? 'selected' : '' ?>>🟠 ด่วน — ใช้งานไม่ได้</option>
-                    <option value="urgent" <?= (($_POST['priority'] ?? '') === 'urgent') ? 'selected' : '' ?>>🔴 ด่วนมาก — กระทบงานหลัก</option>
+                    <option value="low" <?= (($_POST['priority'] ?? '') === 'low') ? 'selected' : '' ?>>🟢 ไม่เร่ง </option>
+                    <option value="medium" <?= (($_POST['priority'] ?? 'medium') === 'medium') ? 'selected' : '' ?>>🟡 ปานกลาง </option>
+                    <option value="high" <?= (($_POST['priority'] ?? '') === 'high') ? 'selected' : '' ?>>🟠 ด่วน </option>
+                    <option value="urgent" <?= (($_POST['priority'] ?? '') === 'urgent') ? 'selected' : '' ?>>🔴 ด่วนมาก </option>
                 </select>
             </div>
             <div>
