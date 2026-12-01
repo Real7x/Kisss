@@ -27,27 +27,63 @@ $is_local = (
 );
 
 if ($is_local) {
-    // ตั้งค่าสำหรับเครื่อง
-    // ใช้ Environment 
-  
+    // ตั้งค่าสำหรับเครื่อง (Docker Compose / XAMPP)
     $host     = getenv('DB_HOST') ?: "127.0.0.1";
+    $port     = getenv('DB_PORT') ?: "3306";
     $dbname   = getenv('DB_NAME') ?: "it_support";
     $username = getenv('DB_USER') ?: "root";
     $password = getenv('DB_PASS') ?: "";
 } else {
-    // ----------------------------------------------------
-    // ตั้งค่าสำหรับบน  (InfinityFree / Web Server)
-  
-    // ----------------------------------------------------
+    // ตั้งค่าสำหรับ Production (Vercel / Cloud Server ผ่าน Environment Variables)
     $host     = getenv('DB_HOST') ?: "sql211.infinityfree.com";
+    $port     = getenv('DB_PORT') ?: "3306";
     $dbname   = getenv('DB_NAME') ?: "if0_42458402_it_supportdb";
     $username = getenv('DB_USER') ?: "if0_42458402";
-    $password = getenv('DB_PASS') ?: ""; 
+    $password = getenv('DB_PASS') ?: "";
+}
+
+// รองรับ DATABASE_URL / MYSQL_URL หากตั้งค่าไว้ใน Environment
+$db_url = getenv('DATABASE_URL') ?: getenv('MYSQL_URL');
+if ($db_url) {
+    $parsed = parse_url($db_url);
+    if ($parsed !== false && !empty($parsed['host'])) {
+        $host     = $parsed['host'];
+        $port     = (string)($parsed['port'] ?? $port);
+        $dbname   = isset($parsed['path']) ? ltrim($parsed['path'], '/') : $dbname;
+        $username = isset($parsed['user']) ? urldecode($parsed['user']) : $username;
+        $password = isset($parsed['pass']) ? urldecode($parsed['pass']) : $password;
+    }
+}
+
+$pdo_options = [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_TIMEOUT => 5,
+];
+
+$ssl_ca = getenv('DB_SSL_CA');
+if ($ssl_ca && file_exists($ssl_ca)) {
+    $pdo_options[PDO::MYSQL_ATTR_SSL_CA] = $ssl_ca;
+} elseif (filter_var(getenv('DB_SSL'), FILTER_VALIDATE_BOOLEAN)) {
+    $pdo_options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+}
+
+$dsn = "mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4";
+
+function initSchemaIfEmpty(PDO $pdo) {
+    $table_check = $pdo->query("SHOW TABLES LIKE 'users'")->fetch();
+    if (!$table_check) {
+        $sql_file = __DIR__ . '/../database/schema.sql';
+        if (file_exists($sql_file)) {
+            $pdo->exec(file_get_contents($sql_file));
+        }
+    }
 }
 
 try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8mb4", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo = new PDO($dsn, $username, $password, $pdo_options);
+
+    // หากฐานข้อมูลยังว่าง (ยังไม่มีตาราง users) ให้นำเข้า schema.sql อัตโนมัติ
+    initSchemaIfEmpty($pdo);
 
     // ตรวจสอบและสร้างตาราง notifications หากยังไม่มี
     $pdo->exec("
@@ -70,26 +106,15 @@ try {
     if ($is_local) {
         // หากเป็น Localhost แล้วยังไม่มีฐานข้อมูล ให้ระบบสร้าง DB และนำเข้า schema ให้อัตโนมัติทันที
         try {
-            $pdo_init = new PDO("mysql:host=$host;charset=utf8mb4", $username, $password);
-            $pdo_init->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $pdo_init = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $username, $password, $pdo_options);
             $pdo_init->exec("CREATE DATABASE IF NOT EXISTS `$dbname` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
 
-            $pdo = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8mb4", $username, $password);
-            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-
-            // เช็คว่าตารางยังไม่ได้ถูกสร้างหรือไม่
-            $table_check = $pdo->query("SHOW TABLES LIKE 'users'")->fetch();
-            if (!$table_check) {
-                $sql_file = __DIR__ . '/../database/schema.sql';
-                if (file_exists($sql_file)) {
-                    $sql = file_get_contents($sql_file);
-                    $pdo->exec($sql);
-                }
-            }
+            $pdo = new PDO($dsn, $username, $password, $pdo_options);
+            initSchemaIfEmpty($pdo);
         } catch (PDOException $ex) {
-            die("เชื่อมต่อและสร้างฐานข้อมูลไม่สำเร็จ: " . $ex->getMessage() . "<br><small>กรุณาเปิดบริการ MySQL ใน XAMPP Control Panel</small>");
+            die("เชื่อมต่อและสร้างฐานข้อมูลไม่สำเร็จ: " . $ex->getMessage() . "<br><small>กรุณาเปิดบริการ MySQL ใน XAMPP Control Panel หรือ Docker</small>");
         }
     } else {
-        die("เชื่อมต่อฐานข้อมูลไม่สำเร็จ: " . $e->getMessage());
+        die("เชื่อมต่อฐานข้อมูลไม่สำเร็จ: " . $e->getMessage() . "<br><small>กรุณาตรวจสอบ Environment Variables (DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS) บน Vercel</small>");
     }
 }

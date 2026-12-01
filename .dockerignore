@@ -1,0 +1,9 @@
+.git
+.gitignore
+.vercel
+Dockerfile
+docker-compose.yml
+README.md
+qr.py
+myqrcode.png
+test_push.txt
