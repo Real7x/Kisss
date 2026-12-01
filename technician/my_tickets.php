@@ -324,13 +324,13 @@ $total_all = array_sum($counts);
                 รอดำเนินการ <span class="tab-count"><?= $counts['open'] ?></span>
             </a>
             <a href="?status=in_progress" class="filter-tab <?= $filter === 'in_progress' ? 'active' : '' ?>">
-                กำลังแก้ไข <span class="tab-count"><?= $counts['in_progress'] ?></span>
+                อยู่ระหว่างการแก้ไข <span class="tab-count"><?= $counts['in_progress'] ?></span>
             </a>
             <a href="?status=resolved" class="filter-tab <?= $filter === 'resolved' ? 'active' : '' ?>">
-                แก้ไขแล้ว <span class="tab-count"><?= $counts['resolved'] ?></span>
+                แก้ไขเสร็จสิ้น <span class="tab-count"><?= $counts['resolved'] ?></span>
             </a>
             <a href="?status=closed" class="filter-tab <?= $filter === 'closed' ? 'active' : '' ?>">
-                ปิดแล้ว <span class="tab-count"><?= $counts['closed'] ?></span>
+                ปิดงาน <span class="tab-count"><?= $counts['closed'] ?></span>
             </a>
         </div>
     </div>
@@ -354,7 +354,7 @@ $total_all = array_sum($counts);
                 $p_class  = ['low' => 'p-low', 'medium' => 'p-medium', 'high' => 'p-high', 'urgent' => 'p-urgent'];
                 $p_text   = ['low' => 'ต่ำ', 'medium' => 'ปานกลาง', 'high' => 'สูง', 'urgent' => 'เร่งด่วน'];
                 $s_class  = ['open' => 's-open', 'in_progress' => 's-inprog', 'resolved' => 's-resolved', 'closed' => 's-closed'];
-                $s_text   = ['open' => 'รอดำเนินการ', 'in_progress' => 'กำลังแก้ไข', 'resolved' => 'แก้ไขแล้ว', 'closed' => 'ปิดแล้ว'];
+                $s_text   = ['open' => 'รอดำเนินการ', 'in_progress' => ' อยู่ระหว่างการแก้ไข', 'resolved' => 'แก้ไขเสร็จสิ้น', 'closed' => 'ปิดงาน'];
                 ?>
                 <?php if (empty($my_tickets)): ?>
                 <tr>

@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_user'])) {
     $fullname         = trim($_POST['fullname'] ?? '');
     $email            = trim($_POST['email'] ?? '');
     $phone            = trim($_POST['phone'] ?? '');
-    $job_title        = trim($_POST['job_title'] ?? '');
+    $position_id      = !empty($_POST['position_id']) ? (int) $_POST['position_id'] : null;
     $department       = trim($_POST['department'] ?? '');
     $role             = $_POST['role'] ?? '';
     $valid_roles = ['teacher', 'technician', 'admin'];
@@ -28,8 +28,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_user'])) {
         $error = 'กรุณากรอกข้อมูลให้ครบถ้วน';
     } elseif ($password !== $confirm_password) {
         $error = 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน';
-    } elseif (mb_strlen($job_title, 'UTF-8') > 100) {
-        $error = 'ตำแหน่ง/หน้าที่ต้องไม่เกิน 100 ตัวอักษร';
     } else {
         $check = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ?");
         $check->execute([$username]);
@@ -52,11 +50,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_user'])) {
 
             $pdo->prepare("
                 INSERT INTO users
-                (username, password, fullname, email, phone, department_id, job_title, role)
+                (username, password, fullname, email, phone, department_id, position_id, role)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ")->execute([
                 $username, $hashed, $fullname, $email, $phone, $department_id,
-                $job_title !== '' ? $job_title : null, $role
+                $position_id, $role
             ]);
             $success = "เพิ่มผู้ใช้ '{$username}' เรียบร้อยแล้ว";
         }
@@ -94,15 +92,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_user'])) {
     $fullname   = trim($_POST['fullname'] ?? '');
     $email      = trim($_POST['email'] ?? '');
     $phone      = trim($_POST['phone'] ?? '');
-    $job_title  = trim($_POST['job_title'] ?? '');
+    $position_id = !empty($_POST['position_id']) ? (int) $_POST['position_id'] : null;
     $department = trim($_POST['department'] ?? '');
     $role       = $_POST['role'] ?? '';
     $valid_roles = ['teacher', 'technician', 'admin'];
 
     if (empty($fullname) || !in_array($role, $valid_roles)) {
         $error = 'กรุณากรอกข้อมูลให้ครบถ้วน';
-    } elseif (mb_strlen($job_title, 'UTF-8') > 100) {
-        $error = 'ตำแหน่ง/หน้าที่ต้องไม่เกิน 100 ตัวอักษร';
     } else {
         $email_taken = false;
         if (!empty($email)) {
@@ -119,11 +115,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_user'])) {
 
             $pdo->prepare("
                 UPDATE users
-                SET fullname = ?, email = ?, phone = ?, department_id = ?, job_title = ?, role = ?
+                SET fullname = ?, email = ?, phone = ?, department_id = ?, position_id = ?, role = ?
                 WHERE id = ?
             ")->execute([
                 $fullname, $email, $phone, $department_id,
-                $job_title !== '' ? $job_title : null, $role, $user_id
+                $position_id, $role, $user_id
             ]);
             $success = 'แก้ไขข้อมูลผู้ใช้เรียบร้อยแล้ว';
         }
@@ -142,9 +138,11 @@ if ($search) { $where[] = '(username LIKE ? OR fullname LIKE ? OR email LIKE ?)'
 $stmt = $pdo->prepare("
     SELECT
         u.*,
-        d.name AS department
+        d.name AS department,
+        p.name AS position_name
     FROM users u
     LEFT JOIN departments d ON d.id = u.department_id
+    LEFT JOIN positions p ON p.id = u.position_id
     WHERE " . implode(' AND ', $where) . "
     ORDER BY
         CASE u.role
@@ -161,6 +159,8 @@ $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // ดึงรายชื่อแผนก
 $departments = $pdo->query("SELECT id, name FROM departments ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
+// ดึงรายชื่อตำแหน่ง/หน้าที่
+$positions = $pdo->query("SELECT id, name FROM positions ORDER BY sort_order, id")->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <?php require_once __DIR__ . '/../includes/header.php'; ?>
 
@@ -275,7 +275,12 @@ tr:hover td { background: #f9fafb; }
             <div class="form-grid-3" style="margin-bottom:18px;">
                 <div>
                     <label class="form-label">ตำแหน่ง/หน้าที่</label>
-                    <input type="text" name="job_title" class="form-input" maxlength="100" placeholder="ครูชำนาญการพิเศษ,ครูชำนาญการ,ครูผู้ช่วย">
+                    <select name="position_id" class="form-select">
+                        <option value="">-- เลือกตำแหน่ง/หน้าที่ --</option>
+                        <?php foreach ($positions as $p): ?>
+                        <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div>
                     <label class="form-label">แผนก</label>
@@ -368,7 +373,7 @@ tr:hover td { background: #f9fafb; }
                     </td>
                     <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['email'] ?? '-') ?></td>
                     <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['phone'] ?? '-') ?></td>
-                    <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['job_title'] ?? '-') ?></td>
+                    <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['position_name'] ?? '-') ?></td>
                     <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['department'] ?? '-') ?></td>
                     <td><span class="badge <?= $r_badge ?>"><?= htmlspecialchars($r_label) ?></span></td>
                     <td>
@@ -387,7 +392,7 @@ tr:hover td { background: #f9fafb; }
                                     data-fullname="<?= htmlspecialchars($u['fullname']) ?>"
                                     data-email="<?= htmlspecialchars($u['email'] ?? '') ?>"
                                     data-phone="<?= htmlspecialchars($u['phone'] ?? '') ?>"
-                                    data-jobtitle="<?= htmlspecialchars($u['job_title'] ?? '') ?>"
+                                    data-position="<?= (int)($u['position_id'] ?? 0) ?>"
                                     data-department="<?= (int)($u['department_id'] ?? 0) ?>"
                                     data-role="<?= htmlspecialchars($u['role']) ?>"
                                     title="แก้ไขข้อมูล">
@@ -453,8 +458,13 @@ tr:hover td { background: #f9fafb; }
                             <input type="text" name="phone" id="editPhone" class="form-input" placeholder="08xxxxxxxx">
                         </div>
                         <div>
-                            <label class="form-label">ตำแหน่ง</label>
-                            <input type="text" name="job_title" id="editJobTitle" class="form-input" maxlength="100" placeholder="เช่น ครูประจำวิชา">
+                            <label class="form-label">ตำแหน่ง/หน้าที่</label>
+                            <select name="position_id" id="editPosition" class="form-select">
+                                <option value="">-- เลือกตำแหน่ง/หน้าที่ --</option>
+                                <?php foreach ($positions as $p): ?>
+                                <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                     </div>
                     <div class="form-grid">
@@ -528,7 +538,8 @@ document.getElementById('modalEditUser').addEventListener('show.bs.modal', e => 
     document.getElementById('editFullname').value = btn.getAttribute('data-fullname');
     document.getElementById('editEmail').value = btn.getAttribute('data-email');
     document.getElementById('editPhone').value = btn.getAttribute('data-phone');
-    document.getElementById('editJobTitle').value = btn.getAttribute('data-jobtitle');
+    const posId = btn.getAttribute('data-position');
+    document.getElementById('editPosition').value = (posId === '0') ? '' : posId;
     const deptId = btn.getAttribute('data-department');
     document.getElementById('editDepartment').value = (deptId === '0') ? '' : deptId;
     document.getElementById('editRole').value = btn.getAttribute('data-role');

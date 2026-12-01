@@ -12,6 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ดึงรายชื่อแผนก/กลุ่มสาระ
 $departments = $pdo->query("SELECT id, name FROM departments ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
+// ดึงรายชื่อตำแหน่ง/หน้าที่
+$positions = $pdo->query("SELECT id, name FROM positions ORDER BY sort_order, id")->fetchAll(PDO::FETCH_ASSOC);
 
 // บันทึกข้อมูลส่วนตัว
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
@@ -19,14 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
     $fullname      = trim($_POST['fullname'] ?? '');
     $email         = trim($_POST['email'] ?? '');
     $department_id = !empty($_POST['department']) ? (int) $_POST['department'] : null;
-    $job_title     = trim($_POST['job_title'] ?? '');
+    $position_id   = !empty($_POST['position_id']) ? (int) $_POST['position_id'] : null;
 
     if ($fullname === '') {
         $error = 'กรุณากรอกชื่อ-นามสกุล';
     } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'รูปแบบอีเมลไม่ถูกต้อง';
-    } elseif (mb_strlen($job_title, 'UTF-8') > 100) {
-        $error = 'ตำแหน่ง/หน้าที่ต้องไม่เกิน 100 ตัวอักษร';
     } else {
         $email_taken = false;
         if ($email !== '') {
@@ -46,12 +46,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
         if ($email_taken) {
             $error = "อีเมล '{$email}' ถูกใช้งานโดยผู้ใช้คนอื่นแล้ว";
         } else {
-            $pdo->prepare("UPDATE users SET fullname = ?, email = ?, department_id = ?, job_title = ? WHERE id = ?")
+            $pdo->prepare("UPDATE users SET fullname = ?, email = ?, department_id = ?, position_id = ? WHERE id = ?")
                 ->execute([
                     $fullname,
                     $email !== '' ? $email : null,
                     $department_id,
-                    $job_title !== '' ? $job_title : null,
+                    $position_id,
                     $uid
                 ]);
 
@@ -172,9 +172,15 @@ $role_text = [
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">ตำแหน่ง/หน้าที่</label>
-                            <input type="text" name="job_title" class="form-control"
-                                   maxlength="100" placeholder="เช่น ครูประจำวิชา"
-                                   value="<?= htmlspecialchars($user['job_title'] ?? '') ?>">
+                            <select name="position_id" class="form-select">
+                                <option value="">-- เลือกตำแหน่ง/หน้าที่ --</option>
+                                <?php foreach ($positions as $p): ?>
+                                <option value="<?= (int)$p['id'] ?>"
+                                    <?= (int)($user['position_id'] ?? 0) === (int)$p['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($p['name']) ?>
+                                </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                     </div>
 

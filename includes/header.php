@@ -279,6 +279,10 @@ $role_names = [
                class="sidebar-item <?= $current_page==='manage_departments.php' ? 'active':'' ?>">
                  กลุ่มสาระ
             </a>
+            <a href="<?= BASE_URL ?>/admin/manage_positions.php"
+   class="sidebar-item <?= $current_page==='manage_positions.php' ? 'active':'' ?>">
+     ตำแหน่ง/หน้าที่
+</a>
             <a href="<?= BASE_URL ?>/admin/manage_device_types.php"
                class="sidebar-item <?= $current_page==='manage_device_types.php' ? 'active':'' ?>">
                  จัดการข้อมูลอุปกรณ์
