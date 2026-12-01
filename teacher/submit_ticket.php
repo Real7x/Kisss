@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $room
                 ]);
 
-                $new_id    = $pdo->lastInsertId();
+                $new_id    = dbInsertId($pdo, 'tickets');
                 $ticket_no = 'TK-' . str_pad($new_id, 6, '0', STR_PAD_LEFT);
 
                 $pdo->prepare("UPDATE tickets SET ticket_no = ? WHERE id = ?")

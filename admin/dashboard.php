@@ -33,13 +33,14 @@ $unassigned_count = $pdo->query("SELECT COUNT(*) FROM tickets WHERE assigned_to 
 
 // ticket ที่ยังไม่มอบหมาย (แสดง 10 รายการล่าสุด เรียงตาม priority)
 // แก้: ดึงชื่อแผนกจากตาราง departments ผ่าน users.department_id
+$priorityOrder = dbPriorityOrderExpr('t');
 $unassigned = $pdo->query("
     SELECT t.*, u.fullname AS reporter, d.name AS department
     FROM tickets t
     JOIN users u ON t.user_id = u.id
     LEFT JOIN departments d ON d.id = u.department_id
     WHERE t.assigned_to IS NULL
-    ORDER BY FIELD(t.priority,'urgent','high','medium','low'), t.created_at DESC
+    ORDER BY {$priorityOrder}, t.created_at DESC
     LIMIT 10
 ")->fetchAll(PDO::FETCH_ASSOC);
 

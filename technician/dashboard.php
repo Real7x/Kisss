@@ -4,18 +4,20 @@ require_once __DIR__ . '/../config/db.php';
 requireRole('technician');
 
 $uid = (int) $_SESSION['user_id'];
+$todayDate = date('Y-m-d');
+$dateExpr  = dbDateExpr($pdo, 'updated_at');
+$priorityOrder = dbPriorityOrderExpr('t');
 
 // ---------- สถิติ ----------
 $st = $pdo->prepare("
     SELECT
-        COALESCE(SUM(assigned_to IS NULL AND status = 'open'), 0)                          AS unassigned,
-        COALESCE(SUM(assigned_to = :u1 AND status = 'in_progress'), 0)                     AS my_inprog,
-        COALESCE(SUM(priority IN ('urgent','high') AND status IN ('open','in_progress')), 0) AS urgent,
-        COALESCE(SUM(assigned_to = :u2 AND status = 'resolved'
-                     AND DATE(updated_at) = CURDATE()), 0)                                 AS done_today
+        COALESCE(SUM(CASE WHEN assigned_to IS NULL AND status = 'open' THEN 1 ELSE 0 END), 0) AS unassigned,
+        COALESCE(SUM(CASE WHEN assigned_to = :u1 AND status = 'in_progress' THEN 1 ELSE 0 END), 0) AS my_inprog,
+        COALESCE(SUM(CASE WHEN priority IN ('urgent','high') AND status IN ('open','in_progress') THEN 1 ELSE 0 END), 0) AS urgent,
+        COALESCE(SUM(CASE WHEN assigned_to = :u2 AND status = 'resolved' AND {$dateExpr} = :today THEN 1 ELSE 0 END), 0) AS done_today
     FROM tickets
 ");
-$st->execute([':u1' => $uid, ':u2' => $uid]);
+$st->execute([':u1' => $uid, ':u2' => $uid, ':today' => $todayDate]);
 $s = $st->fetch(PDO::FETCH_ASSOC);
 
 // ---------- งานรอช่างรับ ----------
@@ -25,7 +27,7 @@ $unassigned = $pdo->query("
     LEFT JOIN users u ON u.id = t.user_id
     LEFT JOIN departments d ON d.id = u.department_id
     WHERE t.assigned_to IS NULL AND t.status = 'open'
-    ORDER BY FIELD(t.priority, 'urgent', 'high', 'medium', 'low'), t.created_at DESC
+    ORDER BY {$priorityOrder}, t.created_at DESC
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 // ---------- งานของฉันที่ยังไม่เสร็จ (5 ล่าสุด) ----------
@@ -35,7 +37,7 @@ $mine_stmt = $pdo->prepare("
     LEFT JOIN users u ON u.id = t.user_id
     LEFT JOIN departments d ON d.id = u.department_id
     WHERE t.assigned_to = ? AND t.status IN ('open', 'in_progress')
-    ORDER BY FIELD(t.priority, 'urgent', 'high', 'medium', 'low'), t.created_at DESC
+    ORDER BY {$priorityOrder}, t.created_at DESC
     LIMIT 5
 ");
 $mine_stmt->execute([$uid]);

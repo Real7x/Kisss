@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'accep
 
    $stmt = $pdo->prepare("
     UPDATE tickets
-    SET assigned_to = ?, status = 'in_progress', updated_at = NOW()
+    SET assigned_to = ?, status = 'in_progress', updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND assigned_to IS NULL
 ");
 $stmt->execute([$_SESSION['user_id'], $accept_id]);
@@ -21,7 +21,7 @@ $stmt->execute([$_SESSION['user_id'], $accept_id]);
         if ($stmt->rowCount() > 0) {
             $stmt2 = $pdo->prepare("
                 INSERT INTO ticket_updates (ticket_id, updated_by, old_status, new_status, note, created_at)
-                VALUES (?, ?, 'open', 'in_progress', 'รับงานเข้าดำเนินการ', NOW())
+                VALUES (?, ?, 'open', 'in_progress', 'รับงานเข้าดำเนินการ', CURRENT_TIMESTAMP)
             ");
             $stmt2->execute([$accept_id, $_SESSION['user_id']]);
 
@@ -136,13 +136,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // 1. เพิ่มประวัติการอัปเดต
             $stmt = $pdo->prepare("
     INSERT INTO ticket_updates (ticket_id, updated_by, old_status, new_status, note, image_path, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, NOW())
+    VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 ");
             $stmt->execute([$ticket_id, $_SESSION['user_id'], $old_status, $new_status, $note, $image_name]);
 
             // 2. อัปเดตสถานะ ticket หลัก
             $stmt = $pdo->prepare("
-                UPDATE tickets SET status = ?, updated_at = NOW() WHERE id = ?
+                UPDATE tickets SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
             ");
             $stmt->execute([$new_status, $ticket_id]);
 

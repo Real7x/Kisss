@@ -11,14 +11,12 @@ if (!$ticket_id) {
 }
 
 // ตรวจว่าตาราง tickets มีคอลัมน์ประเภทอุปกรณ์แบบไหน (กัน error Unknown column)
-$ticket_cols = $pdo->query("SHOW COLUMNS FROM tickets")->fetchAll(PDO::FETCH_COLUMN);
-
 $deviceSelect = "NULL AS device_type_name";
 $deviceJoin   = "";
-if (in_array('device_type_id', $ticket_cols, true)) {
+if (dbTableHasColumn($pdo, 'tickets', 'device_type_id')) {
     $deviceSelect = "dt.name AS device_type_name";
     $deviceJoin   = "LEFT JOIN device_types dt ON t.device_type_id = dt.id";
-} elseif (in_array('device_type', $ticket_cols, true)) {
+} elseif (dbTableHasColumn($pdo, 'tickets', 'device_type')) {
     $deviceSelect = "t.device_type AS device_type_name";
 }
 

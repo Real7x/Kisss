@@ -49,10 +49,11 @@ $stmt->execute($params);
 $tickets = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // ---- สรุปสถิติ: ต่อเดือน ----
+$monthExpr = dbMonthExpr($pdo, 'created_at');
 $byMonth = $pdo->query("
-    SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, COUNT(*) AS total
+    SELECT {$monthExpr} AS month, COUNT(*) AS total
     FROM tickets
-    GROUP BY month
+    GROUP BY {$monthExpr}
     ORDER BY month DESC
 ")->fetchAll(PDO::FETCH_ASSOC);
 

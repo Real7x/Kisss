@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assign'])) {
         if ($old === false) {
             $error = 'ไม่พบ Ticket ดังกล่าว';
         } else {
-            $pdo->prepare("UPDATE tickets SET assigned_to = ?, status = 'in_progress', updated_at = NOW() WHERE id = ?")
+            $pdo->prepare("UPDATE tickets SET assigned_to = ?, status = 'in_progress', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
                 ->execute([$tech_id, $ticket_id]);
 
             $pdo->prepare("INSERT INTO ticket_updates (ticket_id, updated_by, old_status, new_status, note) VALUES (?, ?, ?, 'in_progress', ?)")
@@ -67,6 +67,7 @@ if ($search) {
     $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 
+$priorityOrder = dbPriorityOrderExpr('t');
 $sql = "
    SELECT t.*, u.fullname AS reporter, d.name AS department, u2.fullname AS technician
     FROM tickets t
@@ -74,7 +75,7 @@ $sql = "
     LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN users u2 ON t.assigned_to = u2.id
     WHERE " . implode(' AND ', $where) . "
-    ORDER BY FIELD(t.priority,'urgent','high','medium','low'), t.created_at DESC
+    ORDER BY {$priorityOrder}, t.created_at DESC
 ";
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);

@@ -25,7 +25,8 @@ if ($filter !== 'all') {
     $sql .= " AND t.status = :status";
 }
 
-$sql .= " ORDER BY FIELD(t.priority, 'urgent', 'high', 'medium', 'low'), t.created_at DESC";
+$priorityOrder = dbPriorityOrderExpr('t');
+$sql .= " ORDER BY {$priorityOrder}, t.created_at DESC";
 
 $stmt = $pdo->prepare($sql);
 $stmt->bindValue(':uid', $_SESSION['user_id'], PDO::PARAM_INT);

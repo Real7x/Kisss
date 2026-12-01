@@ -10,7 +10,7 @@ function addNotification($pdo, $user_id, $title, $message, $link = null, $ticket
     try {
         $stmt = $pdo->prepare("
             INSERT INTO notifications (user_id, ticket_id, title, message, link, is_read, created_at)
-            VALUES (?, ?, ?, ?, ?, 0, NOW())
+            VALUES (?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP)
         ");
         $stmt->execute([$user_id, $ticket_id, $title, $message, $link]);
         return true;
