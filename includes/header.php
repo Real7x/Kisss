@@ -230,7 +230,7 @@ $role_names = [
         <?php if (isset($_SESSION['role'])): ?>
 
         <?php if ($_SESSION['role'] === 'teacher'): ?>
-            <div class="sidebar-section">เมนู</div>
+            
             <a href="<?= BASE_URL ?>/teacher/dashboard.php"
                class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='teacher' ? 'active':'' ?>">
                  หน้าหลัก
@@ -245,7 +245,7 @@ $role_names = [
             </a>
 
         <?php elseif ($_SESSION['role'] === 'technician'): ?>
-            <div class="sidebar-section">เมนู</div>
+            
             <a href="<?= BASE_URL ?>/technician/dashboard.php"
                class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='technician' ? 'active':'' ?>">
                 หน้าหลัก
@@ -260,12 +260,11 @@ $role_names = [
             </a>
 
         <?php elseif ($_SESSION['role'] === 'admin'): ?>
-            <div class="sidebar-section">ภาพรวม</div>
             <a href="<?= BASE_URL ?>/admin/dashboard.php"
                class="sidebar-item <?= $current_page==='dashboard.php' && $current_dir==='admin' ? 'active':'' ?>">
                 ภาพรวม
             </a>
-            <div class="sidebar-section">จัดการ</div>
+            
             <a href="<?= BASE_URL ?>/admin/assign_tickets.php"
                class="sidebar-item <?= $current_page==='assign_tickets.php' ? 'active':'' ?>">
                  มอบหมายงาน
@@ -275,7 +274,7 @@ $role_names = [
                class="sidebar-item <?= $current_page==='manage_users.php' ? 'active':'' ?>">
                  ผู้ใช้งาน
             </a>
-            <div class="sidebar-section">ตั้งค่าระบบ</div>
+
             <a href="<?= BASE_URL ?>/admin/manage_departments.php"
                class="sidebar-item <?= $current_page==='manage_departments.php' ? 'active':'' ?>">
                  กลุ่มสาระ

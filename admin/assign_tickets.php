@@ -167,7 +167,7 @@ $cat_text       = ['hardware'=>'Hardware','software'=>'Software','network'=>'Net
                 </select>
             </div>
             <div class="col-md-3 d-flex gap-2">
-                <button type="submit" class="btn btn-primary btn-sm">กรอง</button>
+                <button type="submit" class="btn btn-primary btn-sm">ค้นหา</button>
                 <a href="<?= BASE_URL ?>/admin/assign_tickets.php" class="btn btn-outline-secondary btn-sm">เริ่มใหม่</a>
             </div>
         </form>
