@@ -19,14 +19,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_user'])) {
     $fullname         = trim($_POST['fullname'] ?? '');
     $email            = trim($_POST['email'] ?? '');
     $phone            = trim($_POST['phone'] ?? '');
+    $job_title        = trim($_POST['job_title'] ?? '');
     $department       = trim($_POST['department'] ?? '');
     $role             = $_POST['role'] ?? '';
-   $valid_roles = ['teacher', 'technician', 'admin'];
+    $valid_roles = ['teacher', 'technician', 'admin'];
 
     if (empty($username) || empty($password) || empty($fullname) || !in_array($role, $valid_roles)) {
         $error = 'กรุณากรอกข้อมูลให้ครบถ้วน';
     } elseif ($password !== $confirm_password) {
         $error = 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน';
+    } elseif (mb_strlen($job_title, 'UTF-8') > 100) {
+        $error = 'ตำแหน่ง/หน้าที่ต้องไม่เกิน 100 ตัวอักษร';
     } else {
         $check = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ?");
         $check->execute([$username]);
@@ -43,17 +46,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_user'])) {
             $error = "อีเมล '{$email}' ถูกใช้งานโดยผู้ใช้คนอื่นแล้ว";
         } else {
             $hashed = password_hash($password, PASSWORD_DEFAULT);
-       $department_id = !empty($_POST['department'])
-    ? (int) $_POST['department']
-    : null;
+            $department_id = !empty($_POST['department'])
+                ? (int) $_POST['department']
+                : null;
 
-$pdo->prepare("
-    INSERT INTO users
-    (username, password, fullname, email, phone, department_id, role)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-")->execute([
-    $username, $hashed, $fullname, $email, $phone, $department_id, $role
-]);
+            $pdo->prepare("
+                INSERT INTO users
+                (username, password, fullname, email, phone, department_id, job_title, role)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ")->execute([
+                $username, $hashed, $fullname, $email, $phone, $department_id,
+                $job_title !== '' ? $job_title : null, $role
+            ]);
             $success = "เพิ่มผู้ใช้ '{$username}' เรียบร้อยแล้ว";
         }
     }
@@ -90,12 +94,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_user'])) {
     $fullname   = trim($_POST['fullname'] ?? '');
     $email      = trim($_POST['email'] ?? '');
     $phone      = trim($_POST['phone'] ?? '');
+    $job_title  = trim($_POST['job_title'] ?? '');
     $department = trim($_POST['department'] ?? '');
     $role       = $_POST['role'] ?? '';
     $valid_roles = ['teacher', 'technician', 'admin'];
 
     if (empty($fullname) || !in_array($role, $valid_roles)) {
         $error = 'กรุณากรอกข้อมูลให้ครบถ้วน';
+    } elseif (mb_strlen($job_title, 'UTF-8') > 100) {
+        $error = 'ตำแหน่ง/หน้าที่ต้องไม่เกิน 100 ตัวอักษร';
     } else {
         $email_taken = false;
         if (!empty($email)) {
@@ -106,17 +113,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_user'])) {
         if ($email_taken) {
             $error = "อีเมล '{$email}' ถูกใช้งานโดยผู้ใช้คนอื่นแล้ว";
         } else {
-           $department_id = !empty($_POST['department'])
-    ? (int) $_POST['department']
-    : null;
+            $department_id = !empty($_POST['department'])
+                ? (int) $_POST['department']
+                : null;
 
-$pdo->prepare("
-    UPDATE users
-    SET fullname = ?, email = ?, phone = ?, department_id = ?, role = ?
-    WHERE id = ?
-")->execute([
-    $fullname, $email, $phone, $department_id, $role, $user_id
-]);
+            $pdo->prepare("
+                UPDATE users
+                SET fullname = ?, email = ?, phone = ?, department_id = ?, job_title = ?, role = ?
+                WHERE id = ?
+            ")->execute([
+                $fullname, $email, $phone, $department_id,
+                $job_title !== '' ? $job_title : null, $role, $user_id
+            ]);
             $success = 'แก้ไขข้อมูลผู้ใช้เรียบร้อยแล้ว';
         }
     }
@@ -263,36 +271,38 @@ tr:hover td { background: #f9fafb; }
                     <input type="text" name="phone" class="form-input" placeholder="08xxxxxxxx">
                 </div>
             </div>
+            <!-- ตำแหน่ง/หน้าที่ (ซ้าย) | แผนก | สิทธิ์การใช้งาน -->
             <div class="form-grid-3" style="margin-bottom:18px;">
+                <div>
+                    <label class="form-label">ตำแหน่ง/หน้าที่</label>
+                    <input type="text" name="job_title" class="form-input" maxlength="100" placeholder="ครูชำนาญการพิเศษ,ครูชำนาญการ,ครูผู้ช่วย">
+                </div>
                 <div>
                     <label class="form-label">แผนก</label>
                     <select name="department" class="form-select">
                         <option value="">-- เลือกแผนก --</option>
                         <?php foreach ($departments as $d): ?>
-                       <option value="<?= (int)$d['id'] ?>">
-    <?= htmlspecialchars($d['name']) ?></option>
+                        <option value="<?= (int)$d['id'] ?>"><?= htmlspecialchars($d['name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <div>
                     <label class="form-label">สิทธิ์การใช้งาน <span style="color:#ef4444;">*</span></label>
                     <select name="role" class="form-select" required>
-                     <option value="">-- เลือกสิทธิ์ --</option>
-                    <option value="teacher">ครู</option>
-                    <option value="technician">ช่าง</option>
-                     <option value="admin">ผู้ดูแลระบบ</option>
+                        <option value="">-- เลือกสิทธิ์ --</option>
+                        <option value="teacher">ครู</option>
+                        <option value="technician">ช่าง</option>
+                        <option value="admin">ผู้ดูแลระบบ</option>
                     </select>
                 </div>
-                <div style="display:flex; align-items:flex-end;">
-                    <div class="btn-actions" style="margin-top:0; width:100%;">
-                        <button type="submit" name="add_user" class="btn-save">
-                            <i class="bi bi-floppy"></i> บันทึกข้อมูล
-                        </button>
-                        <button type="reset" class="btn-clear">
-                            <i class="bi bi-arrow-counterclockwise"></i> ล้าง
-                        </button>
-                    </div>
-                </div>
+            </div>
+            <div class="btn-actions" style="margin-top:0;">
+                <button type="submit" name="add_user" class="btn-save">
+                    <i class="bi bi-floppy"></i> บันทึกข้อมูล
+                </button>
+                <button type="reset" class="btn-clear">
+                    <i class="bi bi-arrow-counterclockwise"></i> ล้าง
+                </button>
             </div>
         </form>
     </div>
@@ -306,10 +316,10 @@ tr:hover td { background: #f9fafb; }
                    placeholder="ค้นหาชื่อ / username / อีเมล"
                    value="<?= htmlspecialchars($search) ?>">
             <select name="role" class="filter-select">
-           <option value="">ทุก Role</option>
-<option value="teacher"    <?= $filter_role==='teacher'    ? 'selected':'' ?>>ครู</option>
-<option value="technician" <?= $filter_role==='technician' ? 'selected':'' ?>>ช่าง</option>
-<option value="admin"      <?= $filter_role==='admin'      ? 'selected':'' ?>>ผู้ดูแลระบบ</option>
+                <option value="">ทุก Role</option>
+                <option value="teacher"    <?= $filter_role==='teacher'    ? 'selected':'' ?>>ครู</option>
+                <option value="technician" <?= $filter_role==='technician' ? 'selected':'' ?>>ช่าง</option>
+                <option value="admin"      <?= $filter_role==='admin'      ? 'selected':'' ?>>ผู้ดูแลระบบ</option>
             </select>
             <button type="submit" class="btn-filter">กรอง</button>
             <a href="<?= BASE_URL ?>/admin/manage_users.php" class="btn-reset-f">ล้าง</a>
@@ -325,6 +335,7 @@ tr:hover td { background: #f9fafb; }
                     <th>ผู้ใช้งาน</th>
                     <th>อีเมล</th>
                     <th>เบอร์โทร</th>
+                    <th>ตำแหน่ง/หน้าที่</th>
                     <th>แผนก</th>
                     <th>Role</th>
                     <th>สถานะ</th>
@@ -334,7 +345,7 @@ tr:hover td { background: #f9fafb; }
             </thead>
             <tbody>
                 <?php
-                  $role_map   = ['admin'=>'adm','technician'=>'tech','teacher'=>''];
+                $role_map   = ['admin'=>'adm','technician'=>'tech','teacher'=>''];
                 $role_label = ['admin'=>'ผู้ดูแลระบบ','technician'=>'ช่าง','teacher'=>'ครู'];
                 $role_badge = ['admin'=>'b-admin','technician'=>'b-tech','teacher'=>'b-emp'];
                 foreach ($users as $i => $u):
@@ -357,6 +368,7 @@ tr:hover td { background: #f9fafb; }
                     </td>
                     <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['email'] ?? '-') ?></td>
                     <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['phone'] ?? '-') ?></td>
+                    <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['job_title'] ?? '-') ?></td>
                     <td style="color:#6b7280; font-size:12px;"><?= htmlspecialchars($u['department'] ?? '-') ?></td>
                     <td><span class="badge <?= $r_badge ?>"><?= htmlspecialchars($r_label) ?></span></td>
                     <td>
@@ -375,6 +387,7 @@ tr:hover td { background: #f9fafb; }
                                     data-fullname="<?= htmlspecialchars($u['fullname']) ?>"
                                     data-email="<?= htmlspecialchars($u['email'] ?? '') ?>"
                                     data-phone="<?= htmlspecialchars($u['phone'] ?? '') ?>"
+                                    data-jobtitle="<?= htmlspecialchars($u['job_title'] ?? '') ?>"
                                     data-department="<?= (int)($u['department_id'] ?? 0) ?>"
                                     data-role="<?= htmlspecialchars($u['role']) ?>"
                                     title="แก้ไขข้อมูล">
@@ -403,7 +416,7 @@ tr:hover td { background: #f9fafb; }
                 </tr>
                 <?php endforeach; ?>
                 <?php if (empty($users)): ?>
-                <tr><td colspan="9" style="text-align:center; color:#9ca3af; padding:2rem;">ไม่พบผู้ใช้</td></tr>
+                <tr><td colspan="10" style="text-align:center; color:#9ca3af; padding:2rem;">ไม่พบผู้ใช้</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>
@@ -440,16 +453,20 @@ tr:hover td { background: #f9fafb; }
                             <input type="text" name="phone" id="editPhone" class="form-input" placeholder="08xxxxxxxx">
                         </div>
                         <div>
-                            <label class="form-label">แผนก</label>
-                            <select name="department" id="editDepartment" class="form-select">
-                            <option value="">-- เลือกแผนก --</option>
-                            <?php foreach ($departments as $d): ?>
-                        <option value="<?= (int)$d['id'] ?>"><?= htmlspecialchars($d['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                            <label class="form-label">ตำแหน่ง</label>
+                            <input type="text" name="job_title" id="editJobTitle" class="form-input" maxlength="100" placeholder="เช่น ครูประจำวิชา">
                         </div>
                     </div>
                     <div class="form-grid">
+                        <div>
+                            <label class="form-label">แผนก</label>
+                            <select name="department" id="editDepartment" class="form-select">
+                                <option value="">-- เลือกแผนก --</option>
+                                <?php foreach ($departments as $d): ?>
+                                <option value="<?= (int)$d['id'] ?>"><?= htmlspecialchars($d['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                         <div>
                             <label class="form-label">สิทธิ์การใช้งาน</label>
                             <select name="role" id="editRole" class="form-select" required>
@@ -511,8 +528,9 @@ document.getElementById('modalEditUser').addEventListener('show.bs.modal', e => 
     document.getElementById('editFullname').value = btn.getAttribute('data-fullname');
     document.getElementById('editEmail').value = btn.getAttribute('data-email');
     document.getElementById('editPhone').value = btn.getAttribute('data-phone');
+    document.getElementById('editJobTitle').value = btn.getAttribute('data-jobtitle');
     const deptId = btn.getAttribute('data-department');
-document.getElementById('editDepartment').value = (deptId === '0') ? '' : deptId;
+    document.getElementById('editDepartment').value = (deptId === '0') ? '' : deptId;
     document.getElementById('editRole').value = btn.getAttribute('data-role');
 });
 

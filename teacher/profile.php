@@ -19,11 +19,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
     $fullname      = trim($_POST['fullname'] ?? '');
     $email         = trim($_POST['email'] ?? '');
     $department_id = !empty($_POST['department']) ? (int) $_POST['department'] : null;
+    $job_title     = trim($_POST['job_title'] ?? '');
 
     if ($fullname === '') {
         $error = 'กรุณากรอกชื่อ-นามสกุล';
     } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'รูปแบบอีเมลไม่ถูกต้อง';
+    } elseif (mb_strlen($job_title, 'UTF-8') > 100) {
+        $error = 'ตำแหน่ง/หน้าที่ต้องไม่เกิน 100 ตัวอักษร';
     } else {
         $email_taken = false;
         if ($email !== '') {
@@ -43,8 +46,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
         if ($email_taken) {
             $error = "อีเมล '{$email}' ถูกใช้งานโดยผู้ใช้คนอื่นแล้ว";
         } else {
-            $pdo->prepare("UPDATE users SET fullname = ?, email = ?, department_id = ? WHERE id = ?")
-                ->execute([$fullname, $email !== '' ? $email : null, $department_id, $uid]);
+            $pdo->prepare("UPDATE users SET fullname = ?, email = ?, department_id = ?, job_title = ? WHERE id = ?")
+                ->execute([
+                    $fullname,
+                    $email !== '' ? $email : null,
+                    $department_id,
+                    $job_title !== '' ? $job_title : null,
+                    $uid
+                ]);
 
             $_SESSION['fullname'] = $fullname; // ให้ชื่อบน header เปลี่ยนทันที
             $success = 'บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว';
@@ -146,18 +155,29 @@ $role_text = [
                         <input type="email" name="email" class="form-control"
                                value="<?= htmlspecialchars($user['email'] ?? '') ?>">
                     </div>
-                    <div class="mb-4">
-                        <label class="form-label fw-semibold">กลุ่มสาระ</label>
-                        <select name="department" class="form-select">
-                            <option value="">-- เลือกกลุ่มสาระ --</option>
-                            <?php foreach ($departments as $d): ?>
-                            <option value="<?= (int)$d['id'] ?>"
-                                <?= (int)($user['department_id'] ?? 0) === (int)$d['id'] ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($d['name']) ?>
-                            </option>
-                            <?php endforeach; ?>
-                        </select>
+
+                    <!-- กลุ่มสาระ + ตำแหน่ง/หน้าที่ (อยู่ข้างกัน) -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">กลุ่มสาระ</label>
+                            <select name="department" class="form-select">
+                                <option value="">-- เลือกกลุ่มสาระ --</option>
+                                <?php foreach ($departments as $d): ?>
+                                <option value="<?= (int)$d['id'] ?>"
+                                    <?= (int)($user['department_id'] ?? 0) === (int)$d['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($d['name']) ?>
+                                </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">ตำแหน่ง/หน้าที่</label>
+                            <input type="text" name="job_title" class="form-control"
+                                   maxlength="100" placeholder="เช่น ครูประจำวิชา"
+                                   value="<?= htmlspecialchars($user['job_title'] ?? '') ?>">
+                        </div>
                     </div>
+
                     <button type="submit" name="update_profile" class="btn btn-primary w-100">
                         <i class="bi bi-floppy me-1"></i>บันทึกข้อมูลส่วนตัว
                     </button>
