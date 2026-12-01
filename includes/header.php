@@ -225,7 +225,6 @@ $role_names = [
         <div class="logo-icon"><i class="bi bi-pc-display"></i></div>
         <span>HelpDesk</span>
     </div>
-
     <div class="sidebar-menu">
         <?php if (isset($_SESSION['role'])): ?>
 
